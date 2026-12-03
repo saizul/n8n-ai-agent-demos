@@ -1,0 +1,613 @@
+{
+  "id": "szDemoDevOps0007",
+  "name": "DEMO 7 · Self-Healing DevOps & Monitoring Agent (approval-gated)",
+  "nodes": [
+    {
+      "parameters": {
+        "content": "## Self-Healing DevOps Agent\nUptime checks → triage agent → diagnose agent → fix proposal → YOUR approval → only pre-approved, reversible action runs → incident report.\n\n**Public demo:** `/form/demo-devops-agent`\n\nThe demo really checks the websites you enter; the 'incident' scenarios inject realistic logs. The fix is simulated in a sandbox. Production: Uptime/Docker/log events in, safe actions over SSH with an allow-list, report to Telegram.",
+        "height": 280,
+        "width": 480,
+        "color": 5
+      },
+      "id": "e48de8e8-cdd3-5903-b9e6-a7ac1265ac5a",
+      "name": "Note 0",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -420,
+        -340
+      ]
+    },
+    {
+      "parameters": {
+        "formTitle": "Self-Healing DevOps Agent · live demo",
+        "formDescription": "Enter up to 5 public websites. The agent checks them live, triages and diagnoses problems, proposes a safe fix and waits for your approval. Pick a scenario to see how it handles an outage.\n\nNote: this public demo runs on free AI models, so accuracy is limited. With paid, better models the output is much better.\nনোট: এই ডেমোতে ফ্রি AI মডেল ব্যবহার করা হয়েছে, তাই নির্ভুলতা সীমিত। পেইড ও উন্নত মডেল ব্যবহার করলে আউটপুট অনেক ভালো হবে।",
+        "formFields": {
+          "values": [
+            {
+              "fieldLabel": "Websites to check (one per line)",
+              "fieldName": "urls",
+              "fieldType": "textarea",
+              "requiredField": true,
+              "defaultValue": "https://saizul.com\nhttps://shobfree.com\nhttps://x-bd.com"
+            },
+            {
+              "fieldLabel": "Scenario",
+              "fieldName": "scenario",
+              "fieldType": "dropdown",
+              "requiredField": false,
+              "fieldOptions": {
+                "values": [
+                  {
+                    "option": "Live check only"
+                  },
+                  {
+                    "option": "Simulate: 502 Bad Gateway after a deploy"
+                  },
+                  {
+                    "option": "Simulate: database connections exhausted"
+                  },
+                  {
+                    "option": "Simulate: disk almost full"
+                  }
+                ]
+              }
+            }
+          ]
+        },
+        "responseMode": "lastNode",
+        "options": {
+          "path": "demo-devops-agent",
+          "buttonLabel": "Run health check",
+          "appendAttribution": false,
+          "ignoreBots": true
+        }
+      },
+      "id": "3ef867b1-677b-56a6-b95e-d0897df9c876",
+      "name": "Demo form",
+      "type": "n8n-nodes-base.formTrigger",
+      "typeVersion": 2.5,
+      "position": [
+        0,
+        0
+      ],
+      "webhookId": "9659a5cb-13e7-5410-9c85-719c54ae93a0"
+    },
+    {
+      "parameters": {
+        "jsCode": "\nconst esc = s => String(s ?? '').replace(/[&<>\"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','\"':'&quot;'}[c]));\nconst pick = (o, ...keys) => { for (const k of keys) { if (o && o[k] !== undefined && o[k] !== null && o[k] !== '') return o[k]; } return ''; };\nconst clip = (s, n) => String(s ?? '').slice(0, n);\nfunction gtext(r){\n  if (r && r.error) throw new Error('The free AI model is busy right now (' + clip(JSON.stringify(r.error), 160) + '). Please try again in a minute.');\n  const m = (((r || {}).choices || [])[0] || {}).message;\n  if (!m) throw new Error('The free AI model did not answer (' + clip(JSON.stringify(r), 160) + '). Please try again in a minute.');\n  let t = m.content; if (Array.isArray(t)) t = t.map(x => x.text || '').join('');\n  t = String(t || '').replace(/【[^】]*】/g, '').trim();\n  if (!t) throw new Error('The free AI model returned an empty answer. Please try again.');\n  return t;\n}\nfunction gjson(r){\n  const t = gtext(r).replace(/^```(?:json)?\\s*/i, '').replace(/```\\s*$/, '').trim();\n  try { return JSON.parse(t); } catch (e) {\n    const a = t.indexOf('{'), b = t.lastIndexOf('}');\n    if (a >= 0 && b > a) { try { return JSON.parse(t.slice(a, b + 1)); } catch (e2) {} }\n    throw new Error('The free AI model answered in a broken format. Please press back and try again.');\n  }\n}\nfunction gsources(r){\n  const m = ((((r || {}).choices) || [])[0] || {}).message || {}; const out = [];\n  for (const t of (m.executed_tools || [])) {\n    for (const x of String(t.output || '').matchAll(/【\\d+†([^†】]+)†([^】\\s]+)】/g)) {\n      const d = x[2].trim(); const title = x[1].replace(/\\s*L\\d+:\\s*/g, ' ').replace(/\\\\\\|/g, '|').replace(/\\s+/g, ' ').trim();\n      if (/^[a-z0-9.-]+\\.[a-z]{2,}$/i.test(d) && !out.find(o => o.title === title)) out.push({ title, uri: 'https://' + d });\n    }\n  }\n  return out;\n}\nconst arr = x => Array.isArray(x) ? x : (x ? [x] : []);\nconst CARD = 'style=\"background:#f6f7fb;border:1px solid #e3e6ef;border-radius:10px;padding:14px 16px;margin:12px 0;text-align:left\"';\nconst H = (t) => '<h3 style=\"margin:18px 0 6px;font-size:16px;text-align:left\">' + t + '</h3>';\nconst P = (t) => '<p style=\"margin:6px 0;text-align:left;line-height:1.5\">' + t + '</p>';\nconst UL = (a) => '<ul style=\"text-align:left;margin:6px 0 6px 18px;line-height:1.5\">' + arr(a).map(x => '<li>' + esc(typeof x === 'object' ? JSON.stringify(x) : x) + '</li>').join('') + '</ul>';\nconst BADGE = (t, c) => '<span style=\"display:inline-block;padding:3px 10px;border-radius:999px;background:' + c + ';color:#fff;font-size:12px;font-weight:600\">' + esc(t) + '</span>';\nconst TABLE = (rows) => '<table style=\"width:100%;font-size:14px;text-align:left;margin-top:6px\">' + rows.map(r => '<tr><td style=\"color:#666;padding:2px 8px 2px 0;vertical-align:top\">' + esc(r[0]) + '</td><td><b>' + esc(r[1]) + '</b></td></tr>').join('') + '</table>';\nconst GRID = (head, rows) => '<div style=\"overflow-x:auto\"><table style=\"width:100%;border-collapse:collapse;background:#fff;font-size:13px;text-align:left\"><tr style=\"background:#eaecf3\">' + head.map(h => '<th style=\"padding:5px\">' + esc(h) + '</th>').join('') + '</tr>' + rows.map(r => '<tr>' + r.map(c => '<td style=\"padding:5px;border-top:1px solid #e3e6ef;vertical-align:top\">' + c + '</td>').join('') + '</tr>').join('') + '</table></div>';\nconst LANG = l => /bang|বাং/i.test(String(l)) ? 'Bangla written in Bengali script (বাংলা অক্ষরে), never Banglish/Latin letters' : 'English';\nconst BLOG = t => String(t || '').split(/\\n/).map(l => l.trim()).filter(Boolean).map(l => /^#{1,4} /.test(l) ? '<h4 style=\"margin:12px 0 4px;text-align:left\">' + esc(l.replace(/^#+ /, '')) + '</h4>' : P(esc(l))).join('');\nconst nl2br = s => esc(s).replace(/\\n/g, '<br>');\nconst NOTE = '<div style=\"margin:18px 0 6px;padding:10px 12px;border-radius:8px;background:#fff8e1;border:1px solid #f3d27a;font-size:12.5px;text-align:left;line-height:1.5\">⚠️ Note: this public demo runs on free AI models, so accuracy is limited. With paid, better models the output is much better.<br>⚠️ নোট: এই ডেমোতে ফ্রি AI মডেল ব্যবহার করা হয়েছে, তাই নির্ভুলতা সীমিত। পেইড ও উন্নত মডেল ব্যবহার করলে আউটপুট অনেক ভালো হবে।</div>';\nconst FOOT = NOTE + '<p style=\"margin-top:14px;font-size:12px;color:#888;text-align:center\">Demo built with self-hosted n8n + free AI models (Groq gpt-oss / OpenRouter :free) by <a href=\"https://saizul.com/ai-automation-projects/\" target=\"_blank\">Saizul Amin</a>. All data is sample/fake. In production this connects to your real channels, CRM and systems.</p>';\n\nconst sd = $getWorkflowStaticData('global');\nconst _now = new Date(Date.now() + 6 * 3600e3).toISOString();\nconst hour = _now.slice(0, 13), day = _now.slice(0, 10);\nif (!sd.rl || sd.rl.h !== hour) sd.rl = { h: hour, n: 0 };\nif (!sd.rd || sd.rd.d !== day) sd.rd = { d: day, n: 0 };\nsd.rl.n++; sd.rd.n++;\nif (sd.rl.n > 25) throw new Error('This public demo has reached its hourly limit (free AI quota). Please try again later. / ডেমোর ঘণ্টাভিত্তিক সীমা শেষ, একটু পরে চেষ্টা করুন।');\nif (sd.rd.n > 125) throw new Error('This public demo has reached its daily limit (free AI quota). Please try again tomorrow. / আজকের সীমা শেষ, আগামীকাল চেষ্টা করুন।');\n\nconst f = $input.first().json;\nconst raw = String(pick(f, 'urls', 'Websites to check (one per line)')).split(/\\s+/).filter(Boolean).slice(0, 5);\nconst urls = [];\nfor (let u of raw) {\n  if (!/^https?:\\/\\//i.test(u)) u = 'https://' + u;\n  // parse without URL() (not available in the sandbox): scheme://host[:port][/path]\n  const m = u.match(/^(https?):\\/\\/([^\\/?#@:\\s]+)(:\\d+)?([^?#\\s]*)/i);\n  if (!m || u.includes('@')) continue;\n  const h = m[2].toLowerCase();\n  // safety: public hostnames on default ports only (no internal / private targets)\n  if (m[3] || /^(localhost|.*\\.local|.*\\.localhost|.*\\.internal|.*\\.lan)$/.test(h) || /^[\\d.]+$/.test(h) || !h.includes('.')) continue;\n  urls.push(m[1].toLowerCase() + '://' + h + (m[4] || '/'));\n}\nif (!urls.length) throw new Error('Please enter at least one public website address (e.g. https://example.com).');\nconst ctx = { scenario: pick(f, 'scenario', 'Scenario') || 'Live check only', urls, started: new Date().toISOString() };\nreturn urls.map(url => ({ json: { ctx, url, t0: Date.now() } }));\n"
+      },
+      "id": "f63258b6-c635-5e19-8975-eb9beb85070b",
+      "name": "Start + validate targets",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        220,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "url": "={{ $json.url }}",
+        "options": {
+          "timeout": 12000,
+          "redirect": {
+            "redirect": {
+              "maxRedirects": 5
+            }
+          },
+          "response": {
+            "response": {
+              "fullResponse": true,
+              "neverError": true,
+              "responseFormat": "text"
+            }
+          }
+        }
+      },
+      "id": "d863f7f0-291c-5ab1-ac7d-7fea4dc0ce72",
+      "name": "Uptime check (HTTP)",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        440,
+        0
+      ],
+      "onError": "continueRegularOutput",
+      "alwaysOutputData": true
+    },
+    {
+      "parameters": {
+        "jsCode": "\nconst esc = s => String(s ?? '').replace(/[&<>\"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','\"':'&quot;'}[c]));\nconst pick = (o, ...keys) => { for (const k of keys) { if (o && o[k] !== undefined && o[k] !== null && o[k] !== '') return o[k]; } return ''; };\nconst clip = (s, n) => String(s ?? '').slice(0, n);\nfunction gtext(r){\n  if (r && r.error) throw new Error('The free AI model is busy right now (' + clip(JSON.stringify(r.error), 160) + '). Please try again in a minute.');\n  const m = (((r || {}).choices || [])[0] || {}).message;\n  if (!m) throw new Error('The free AI model did not answer (' + clip(JSON.stringify(r), 160) + '). Please try again in a minute.');\n  let t = m.content; if (Array.isArray(t)) t = t.map(x => x.text || '').join('');\n  t = String(t || '').replace(/【[^】]*】/g, '').trim();\n  if (!t) throw new Error('The free AI model returned an empty answer. Please try again.');\n  return t;\n}\nfunction gjson(r){\n  const t = gtext(r).replace(/^```(?:json)?\\s*/i, '').replace(/```\\s*$/, '').trim();\n  try { return JSON.parse(t); } catch (e) {\n    const a = t.indexOf('{'), b = t.lastIndexOf('}');\n    if (a >= 0 && b > a) { try { return JSON.parse(t.slice(a, b + 1)); } catch (e2) {} }\n    throw new Error('The free AI model answered in a broken format. Please press back and try again.');\n  }\n}\nfunction gsources(r){\n  const m = ((((r || {}).choices) || [])[0] || {}).message || {}; const out = [];\n  for (const t of (m.executed_tools || [])) {\n    for (const x of String(t.output || '').matchAll(/【\\d+†([^†】]+)†([^】\\s]+)】/g)) {\n      const d = x[2].trim(); const title = x[1].replace(/\\s*L\\d+:\\s*/g, ' ').replace(/\\\\\\|/g, '|').replace(/\\s+/g, ' ').trim();\n      if (/^[a-z0-9.-]+\\.[a-z]{2,}$/i.test(d) && !out.find(o => o.title === title)) out.push({ title, uri: 'https://' + d });\n    }\n  }\n  return out;\n}\nconst arr = x => Array.isArray(x) ? x : (x ? [x] : []);\nconst CARD = 'style=\"background:#f6f7fb;border:1px solid #e3e6ef;border-radius:10px;padding:14px 16px;margin:12px 0;text-align:left\"';\nconst H = (t) => '<h3 style=\"margin:18px 0 6px;font-size:16px;text-align:left\">' + t + '</h3>';\nconst P = (t) => '<p style=\"margin:6px 0;text-align:left;line-height:1.5\">' + t + '</p>';\nconst UL = (a) => '<ul style=\"text-align:left;margin:6px 0 6px 18px;line-height:1.5\">' + arr(a).map(x => '<li>' + esc(typeof x === 'object' ? JSON.stringify(x) : x) + '</li>').join('') + '</ul>';\nconst BADGE = (t, c) => '<span style=\"display:inline-block;padding:3px 10px;border-radius:999px;background:' + c + ';color:#fff;font-size:12px;font-weight:600\">' + esc(t) + '</span>';\nconst TABLE = (rows) => '<table style=\"width:100%;font-size:14px;text-align:left;margin-top:6px\">' + rows.map(r => '<tr><td style=\"color:#666;padding:2px 8px 2px 0;vertical-align:top\">' + esc(r[0]) + '</td><td><b>' + esc(r[1]) + '</b></td></tr>').join('') + '</table>';\nconst GRID = (head, rows) => '<div style=\"overflow-x:auto\"><table style=\"width:100%;border-collapse:collapse;background:#fff;font-size:13px;text-align:left\"><tr style=\"background:#eaecf3\">' + head.map(h => '<th style=\"padding:5px\">' + esc(h) + '</th>').join('') + '</tr>' + rows.map(r => '<tr>' + r.map(c => '<td style=\"padding:5px;border-top:1px solid #e3e6ef;vertical-align:top\">' + c + '</td>').join('') + '</tr>').join('') + '</table></div>';\nconst LANG = l => /bang|বাং/i.test(String(l)) ? 'Bangla written in Bengali script (বাংলা অক্ষরে), never Banglish/Latin letters' : 'English';\nconst BLOG = t => String(t || '').split(/\\n/).map(l => l.trim()).filter(Boolean).map(l => /^#{1,4} /.test(l) ? '<h4 style=\"margin:12px 0 4px;text-align:left\">' + esc(l.replace(/^#+ /, '')) + '</h4>' : P(esc(l))).join('');\nconst nl2br = s => esc(s).replace(/\\n/g, '<br>');\nconst NOTE = '<div style=\"margin:18px 0 6px;padding:10px 12px;border-radius:8px;background:#fff8e1;border:1px solid #f3d27a;font-size:12.5px;text-align:left;line-height:1.5\">⚠️ Note: this public demo runs on free AI models, so accuracy is limited. With paid, better models the output is much better.<br>⚠️ নোট: এই ডেমোতে ফ্রি AI মডেল ব্যবহার করা হয়েছে, তাই নির্ভুলতা সীমিত। পেইড ও উন্নত মডেল ব্যবহার করলে আউটপুট অনেক ভালো হবে।</div>';\nconst FOOT = NOTE + '<p style=\"margin-top:14px;font-size:12px;color:#888;text-align:center\">Demo built with self-hosted n8n + free AI models (Groq gpt-oss / OpenRouter :free) by <a href=\"https://saizul.com/ai-automation-projects/\" target=\"_blank\">Saizul Amin</a>. All data is sample/fake. In production this connects to your real channels, CRM and systems.</p>';\n\nconst starts = $('Start + validate targets').all();\nconst ctx = starts[0].json.ctx;\nconst checks = $input.all().map((it, i) => {\n  const s = starts[i].json; const j = it.json || {};\n  const ms = Date.now() - s.t0;\n  const status = j.statusCode || (j.error ? 0 : 200);\n  const body = String(j.data || j.body || '');\n  const title = (body.match(/<title[^>]*>([^<]{0,120})/i) || [])[1] || '';\n  return { url: s.url, status, ok: status >= 200 && status < 400, error: j.error ? String(j.error.message || j.error).slice(0, 160) : '', title: title.trim(), server: (j.headers || {}).server || '', approx_ms: ms };\n});\nconst sc = ctx.scenario; let logs = [];\nif (sc.includes('502')) { checks[0].status = 502; checks[0].ok = false; checks[0].error = '502 Bad Gateway (simulated)';\n  logs = ['[deploy] 14:02:11 release v2.8.0 rolled out to app container', '[nginx] 14:02:40 upstream prematurely closed connection while reading response header, upstream: http://127.0.0.1:3300', '[docker] 14:02:41 app exited with code 1: Error: Cannot find module \\'./config/payments\\'', '[docker] 14:02:46 app restarting (restart count 6)']; }\nelse if (sc.includes('database')) { checks[0].status = 500; checks[0].ok = false; checks[0].error = '500 Internal Server Error (simulated)';\n  logs = ['[php-fpm] WARNING: [pool www] server reached pm.max_children setting (20)', '[mariadb] Too many connections (max_connections=151)', '[app] SQLSTATE[HY000] [1040] Too many connections', '[cron] 03:00 backup job still running (started 02:00)']; }\nelse if (sc.includes('disk')) { logs = ['[node-exporter] / filesystem 96% used (193G total)', '[du] /var/log/nginx 41G, /var/lib/docker/overlay2 88G', '[logrotate] last successful run 19 days ago', '[mariadb] warning: binlog write slowed down']; }\nctx.checks = checks; ctx.logs = logs;\nconst prompt = `You are two DevOps agents in sequence. TRIAGE agent: decide if there is a real incident or just noise. DIAGNOSE agent: find the most likely root cause from the evidence and propose the safest fix. Allowed automatic actions (choose exactly one): none, restart_container, rollback_last_deploy, restart_php_fpm, kill_long_queries, rotate_and_compress_logs, prune_docker_images, clear_page_cache. Rule: if the app crashes right after a deploy because of a code/build error (missing module, exit code 1, crash loop), a restart cannot fix it, so choose rollback_last_deploy.\nScenario: ${ctx.scenario}\nChecks: ${JSON.stringify(checks)}\nLogs: ${JSON.stringify(logs)}\nReturn JSON: incident (true/false), severity (SEV1, SEV2, SEV3 or none), affected (short), triage_reason (one sentence), root_cause (one or two sentences), evidence (2-4 bullets quoting the signals), proposed_action (one allowed action), action_explanation (what it does and why it is safe/reversible), manual_followups (2-3 bullets for the team).`;\nconst _jp = prompt + \"\\n\\nReturn ONLY one valid JSON object, no markdown, no extra text, with exactly this shape: {\\\"incident\\\": true|false, \\\"severity\\\": string, \\\"affected\\\": string, \\\"triage_reason\\\": string, \\\"root_cause\\\": string, \\\"evidence\\\": [string, ...], \\\"proposed_action\\\": string, \\\"action_explanation\\\": string, \\\"manual_followups\\\": [string, ...]}\";\nconst gbody = { model: \"openai/gpt-oss-120b\", temperature: 0.1, reasoning_effort: 'low', max_completion_tokens: 3500, messages: [{ role: 'user', content: _jp }] };\ngbody.response_format = { type: 'json_object' };\nreturn [{ json: { ctx, gbody } }];"
+      },
+      "id": "52367f4e-e14e-59e4-92d2-875e8f88b746",
+      "name": "Collect signals + triage/diagnose brief",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        660,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.groq.com/openai/v1/chat/completions",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "groqApi",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify($json.gbody) }}",
+        "options": {
+          "timeout": 150000
+        }
+      },
+      "id": "508e9f2b-db51-52b6-871f-6a6c32ac6f9e",
+      "name": "Triage + diagnose agents (free LLM)",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        880,
+        0
+      ],
+      "credentials": {
+        "groqApi": {
+          "id": "GROQ_CREDENTIAL_ID",
+          "name": "Groq"
+        }
+      },
+      "retryOnFail": true,
+      "maxTries": 2,
+      "waitBetweenTries": 5000,
+      "onError": "continueErrorOutput"
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://openrouter.ai/api/v1/chat/completions",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "openRouterApi",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify(Object.assign({}, $('Collect signals + triage/diagnose brief').item.json.gbody, { model: 'nvidia/nemotron-3-ultra-550b-a55b:free', tools: undefined, reasoning_effort: undefined, max_completion_tokens: undefined, max_tokens: 4000 })) }}",
+        "options": {
+          "timeout": 150000
+        }
+      },
+      "id": "4dee9061-f011-5cf6-909e-1447b4efedb4",
+      "name": "Triage + diagnose agents (free LLM) · fallback",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        880,
+        200
+      ],
+      "credentials": {
+        "openRouterApi": {
+          "id": "OPENROUTER_CREDENTIAL_ID",
+          "name": "OpenRouter"
+        }
+      },
+      "retryOnFail": true,
+      "maxTries": 2,
+      "waitBetweenTries": 8000
+    },
+    {
+      "parameters": {
+        "jsCode": "\nconst esc = s => String(s ?? '').replace(/[&<>\"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','\"':'&quot;'}[c]));\nconst pick = (o, ...keys) => { for (const k of keys) { if (o && o[k] !== undefined && o[k] !== null && o[k] !== '') return o[k]; } return ''; };\nconst clip = (s, n) => String(s ?? '').slice(0, n);\nfunction gtext(r){\n  if (r && r.error) throw new Error('The free AI model is busy right now (' + clip(JSON.stringify(r.error), 160) + '). Please try again in a minute.');\n  const m = (((r || {}).choices || [])[0] || {}).message;\n  if (!m) throw new Error('The free AI model did not answer (' + clip(JSON.stringify(r), 160) + '). Please try again in a minute.');\n  let t = m.content; if (Array.isArray(t)) t = t.map(x => x.text || '').join('');\n  t = String(t || '').replace(/【[^】]*】/g, '').trim();\n  if (!t) throw new Error('The free AI model returned an empty answer. Please try again.');\n  return t;\n}\nfunction gjson(r){\n  const t = gtext(r).replace(/^```(?:json)?\\s*/i, '').replace(/```\\s*$/, '').trim();\n  try { return JSON.parse(t); } catch (e) {\n    const a = t.indexOf('{'), b = t.lastIndexOf('}');\n    if (a >= 0 && b > a) { try { return JSON.parse(t.slice(a, b + 1)); } catch (e2) {} }\n    throw new Error('The free AI model answered in a broken format. Please press back and try again.');\n  }\n}\nfunction gsources(r){\n  const m = ((((r || {}).choices) || [])[0] || {}).message || {}; const out = [];\n  for (const t of (m.executed_tools || [])) {\n    for (const x of String(t.output || '').matchAll(/【\\d+†([^†】]+)†([^】\\s]+)】/g)) {\n      const d = x[2].trim(); const title = x[1].replace(/\\s*L\\d+:\\s*/g, ' ').replace(/\\\\\\|/g, '|').replace(/\\s+/g, ' ').trim();\n      if (/^[a-z0-9.-]+\\.[a-z]{2,}$/i.test(d) && !out.find(o => o.title === title)) out.push({ title, uri: 'https://' + d });\n    }\n  }\n  return out;\n}\nconst arr = x => Array.isArray(x) ? x : (x ? [x] : []);\nconst CARD = 'style=\"background:#f6f7fb;border:1px solid #e3e6ef;border-radius:10px;padding:14px 16px;margin:12px 0;text-align:left\"';\nconst H = (t) => '<h3 style=\"margin:18px 0 6px;font-size:16px;text-align:left\">' + t + '</h3>';\nconst P = (t) => '<p style=\"margin:6px 0;text-align:left;line-height:1.5\">' + t + '</p>';\nconst UL = (a) => '<ul style=\"text-align:left;margin:6px 0 6px 18px;line-height:1.5\">' + arr(a).map(x => '<li>' + esc(typeof x === 'object' ? JSON.stringify(x) : x) + '</li>').join('') + '</ul>';\nconst BADGE = (t, c) => '<span style=\"display:inline-block;padding:3px 10px;border-radius:999px;background:' + c + ';color:#fff;font-size:12px;font-weight:600\">' + esc(t) + '</span>';\nconst TABLE = (rows) => '<table style=\"width:100%;font-size:14px;text-align:left;margin-top:6px\">' + rows.map(r => '<tr><td style=\"color:#666;padding:2px 8px 2px 0;vertical-align:top\">' + esc(r[0]) + '</td><td><b>' + esc(r[1]) + '</b></td></tr>').join('') + '</table>';\nconst GRID = (head, rows) => '<div style=\"overflow-x:auto\"><table style=\"width:100%;border-collapse:collapse;background:#fff;font-size:13px;text-align:left\"><tr style=\"background:#eaecf3\">' + head.map(h => '<th style=\"padding:5px\">' + esc(h) + '</th>').join('') + '</tr>' + rows.map(r => '<tr>' + r.map(c => '<td style=\"padding:5px;border-top:1px solid #e3e6ef;vertical-align:top\">' + c + '</td>').join('') + '</tr>').join('') + '</table></div>';\nconst LANG = l => /bang|বাং/i.test(String(l)) ? 'Bangla written in Bengali script (বাংলা অক্ষরে), never Banglish/Latin letters' : 'English';\nconst BLOG = t => String(t || '').split(/\\n/).map(l => l.trim()).filter(Boolean).map(l => /^#{1,4} /.test(l) ? '<h4 style=\"margin:12px 0 4px;text-align:left\">' + esc(l.replace(/^#+ /, '')) + '</h4>' : P(esc(l))).join('');\nconst nl2br = s => esc(s).replace(/\\n/g, '<br>');\nconst NOTE = '<div style=\"margin:18px 0 6px;padding:10px 12px;border-radius:8px;background:#fff8e1;border:1px solid #f3d27a;font-size:12.5px;text-align:left;line-height:1.5\">⚠️ Note: this public demo runs on free AI models, so accuracy is limited. With paid, better models the output is much better.<br>⚠️ নোট: এই ডেমোতে ফ্রি AI মডেল ব্যবহার করা হয়েছে, তাই নির্ভুলতা সীমিত। পেইড ও উন্নত মডেল ব্যবহার করলে আউটপুট অনেক ভালো হবে।</div>';\nconst FOOT = NOTE + '<p style=\"margin-top:14px;font-size:12px;color:#888;text-align:center\">Demo built with self-hosted n8n + free AI models (Groq gpt-oss / OpenRouter :free) by <a href=\"https://saizul.com/ai-automation-projects/\" target=\"_blank\">Saizul Amin</a>. All data is sample/fake. In production this connects to your real channels, CRM and systems.</p>';\n\nconst ctx = $('Collect signals + triage/diagnose brief').first().json.ctx;\nconst a = gjson($input.first().json); ctx.a = a;\nconst board = '<table style=\"width:100%;font-size:13px;text-align:left;border-collapse:collapse\"><tr style=\"background:#eaecf3\"><th style=\"padding:4px\">Site</th><th>Status</th><th>Server</th><th>Title</th></tr>' +\n  ctx.checks.map(c => '<tr><td style=\"padding:3px 4px;border-top:1px solid #e3e6ef\">' + esc(c.url) + '</td><td>' + (c.ok ? '🟢 ' : '🔴 ') + esc(c.status || 'down') + (c.error ? ' <small>' + esc(c.error) + '</small>' : '') + '</td><td>' + esc(c.server) + '</td><td>' + esc(String(c.title).slice(0, 40)) + '</td></tr>').join('') + '</table>';\nctx.board = board;\nconst diag = '<div ' + CARD + '>' + BADGE((a.incident ? 'INCIDENT · ' + a.severity : 'No incident'), a.incident ? '#c0392b' : '#1e8449') +\n  P('<b>Triage:</b> ' + esc(a.triage_reason)) + (a.incident ? P('<b>Root cause:</b> ' + esc(a.root_cause)) + '<b>Evidence:</b>' + UL(a.evidence) + P('<b>Proposed safe action:</b> <code>' + esc(a.proposed_action) + '</code> — ' + esc(a.action_explanation)) : '') + '</div>' +\n  (ctx.logs.length ? '<details style=\"text-align:left\"><summary>Logs the agent read</summary><pre style=\"white-space:pre-wrap;font-size:12px\">' + esc(ctx.logs.join('\\n')) + '</pre></details>' : '');\nctx.diag = diag;\nconst needsApproval = !!a.incident && a.proposed_action && a.proposed_action !== 'none';\nreturn [{ json: { ctx, needsApproval, page: '<div ' + CARD + '><b>Live status board</b>' + board + '</div>' + diag } }];\n"
+      },
+      "id": "81ed5801-0117-571a-ad6c-ee6b7a1b3137",
+      "name": "Status board + approval page",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1100,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "c1",
+              "leftValue": "={{ $json.needsApproval }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "57597024-88f0-5736-8242-54a83846be24",
+      "name": "Needs approval?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        1320,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "page",
+        "defineForm": "fields",
+        "formFields": {
+          "values": [
+            {
+              "fieldLabel": "Diagnosis",
+              "fieldName": "diag",
+              "fieldType": "html",
+              "html": "={{ $json.page }}"
+            },
+            {
+              "fieldLabel": "Run the proposed action?",
+              "fieldName": "approve",
+              "fieldType": "radio",
+              "requiredField": true,
+              "fieldOptions": {
+                "values": [
+                  {
+                    "option": "Approve: run the safe action"
+                  },
+                  {
+                    "option": "Reject: I'll handle it manually"
+                  }
+                ]
+              }
+            }
+          ]
+        },
+        "options": {
+          "formTitle": "Approval needed · the agent will not act without you",
+          "buttonLabel": "Send decision"
+        }
+      },
+      "id": "030da24c-e137-5132-8b56-80cfdcd660b1",
+      "name": "Your approval",
+      "type": "n8n-nodes-base.form",
+      "typeVersion": 2.5,
+      "position": [
+        1540,
+        -120
+      ],
+      "webhookId": "83077f2c-6d83-5727-80be-4327d960d881"
+    },
+    {
+      "parameters": {
+        "jsCode": "\nconst esc = s => String(s ?? '').replace(/[&<>\"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','\"':'&quot;'}[c]));\nconst pick = (o, ...keys) => { for (const k of keys) { if (o && o[k] !== undefined && o[k] !== null && o[k] !== '') return o[k]; } return ''; };\nconst clip = (s, n) => String(s ?? '').slice(0, n);\nfunction gtext(r){\n  if (r && r.error) throw new Error('The free AI model is busy right now (' + clip(JSON.stringify(r.error), 160) + '). Please try again in a minute.');\n  const m = (((r || {}).choices || [])[0] || {}).message;\n  if (!m) throw new Error('The free AI model did not answer (' + clip(JSON.stringify(r), 160) + '). Please try again in a minute.');\n  let t = m.content; if (Array.isArray(t)) t = t.map(x => x.text || '').join('');\n  t = String(t || '').replace(/【[^】]*】/g, '').trim();\n  if (!t) throw new Error('The free AI model returned an empty answer. Please try again.');\n  return t;\n}\nfunction gjson(r){\n  const t = gtext(r).replace(/^```(?:json)?\\s*/i, '').replace(/```\\s*$/, '').trim();\n  try { return JSON.parse(t); } catch (e) {\n    const a = t.indexOf('{'), b = t.lastIndexOf('}');\n    if (a >= 0 && b > a) { try { return JSON.parse(t.slice(a, b + 1)); } catch (e2) {} }\n    throw new Error('The free AI model answered in a broken format. Please press back and try again.');\n  }\n}\nfunction gsources(r){\n  const m = ((((r || {}).choices) || [])[0] || {}).message || {}; const out = [];\n  for (const t of (m.executed_tools || [])) {\n    for (const x of String(t.output || '').matchAll(/【\\d+†([^†】]+)†([^】\\s]+)】/g)) {\n      const d = x[2].trim(); const title = x[1].replace(/\\s*L\\d+:\\s*/g, ' ').replace(/\\\\\\|/g, '|').replace(/\\s+/g, ' ').trim();\n      if (/^[a-z0-9.-]+\\.[a-z]{2,}$/i.test(d) && !out.find(o => o.title === title)) out.push({ title, uri: 'https://' + d });\n    }\n  }\n  return out;\n}\nconst arr = x => Array.isArray(x) ? x : (x ? [x] : []);\nconst CARD = 'style=\"background:#f6f7fb;border:1px solid #e3e6ef;border-radius:10px;padding:14px 16px;margin:12px 0;text-align:left\"';\nconst H = (t) => '<h3 style=\"margin:18px 0 6px;font-size:16px;text-align:left\">' + t + '</h3>';\nconst P = (t) => '<p style=\"margin:6px 0;text-align:left;line-height:1.5\">' + t + '</p>';\nconst UL = (a) => '<ul style=\"text-align:left;margin:6px 0 6px 18px;line-height:1.5\">' + arr(a).map(x => '<li>' + esc(typeof x === 'object' ? JSON.stringify(x) : x) + '</li>').join('') + '</ul>';\nconst BADGE = (t, c) => '<span style=\"display:inline-block;padding:3px 10px;border-radius:999px;background:' + c + ';color:#fff;font-size:12px;font-weight:600\">' + esc(t) + '</span>';\nconst TABLE = (rows) => '<table style=\"width:100%;font-size:14px;text-align:left;margin-top:6px\">' + rows.map(r => '<tr><td style=\"color:#666;padding:2px 8px 2px 0;vertical-align:top\">' + esc(r[0]) + '</td><td><b>' + esc(r[1]) + '</b></td></tr>').join('') + '</table>';\nconst GRID = (head, rows) => '<div style=\"overflow-x:auto\"><table style=\"width:100%;border-collapse:collapse;background:#fff;font-size:13px;text-align:left\"><tr style=\"background:#eaecf3\">' + head.map(h => '<th style=\"padding:5px\">' + esc(h) + '</th>').join('') + '</tr>' + rows.map(r => '<tr>' + r.map(c => '<td style=\"padding:5px;border-top:1px solid #e3e6ef;vertical-align:top\">' + c + '</td>').join('') + '</tr>').join('') + '</table></div>';\nconst LANG = l => /bang|বাং/i.test(String(l)) ? 'Bangla written in Bengali script (বাংলা অক্ষরে), never Banglish/Latin letters' : 'English';\nconst BLOG = t => String(t || '').split(/\\n/).map(l => l.trim()).filter(Boolean).map(l => /^#{1,4} /.test(l) ? '<h4 style=\"margin:12px 0 4px;text-align:left\">' + esc(l.replace(/^#+ /, '')) + '</h4>' : P(esc(l))).join('');\nconst nl2br = s => esc(s).replace(/\\n/g, '<br>');\nconst NOTE = '<div style=\"margin:18px 0 6px;padding:10px 12px;border-radius:8px;background:#fff8e1;border:1px solid #f3d27a;font-size:12.5px;text-align:left;line-height:1.5\">⚠️ Note: this public demo runs on free AI models, so accuracy is limited. With paid, better models the output is much better.<br>⚠️ নোট: এই ডেমোতে ফ্রি AI মডেল ব্যবহার করা হয়েছে, তাই নির্ভুলতা সীমিত। পেইড ও উন্নত মডেল ব্যবহার করলে আউটপুট অনেক ভালো হবে।</div>';\nconst FOOT = NOTE + '<p style=\"margin-top:14px;font-size:12px;color:#888;text-align:center\">Demo built with self-hosted n8n + free AI models (Groq gpt-oss / OpenRouter :free) by <a href=\"https://saizul.com/ai-automation-projects/\" target=\"_blank\">Saizul Amin</a>. All data is sample/fake. In production this connects to your real channels, CRM and systems.</p>';\n\nconst ctx = $('Status board + approval page').first().json.ctx; const a = ctx.a;\nconst ans = $input.first().json.approve || $input.first().json['Run the proposed action?'] || '';\nconst approved = String(ans).startsWith('Approve');\nconst ALLOWED = ['restart_container','rollback_last_deploy','restart_php_fpm','kill_long_queries','rotate_and_compress_logs','prune_docker_images','clear_page_cache'];\nlet actionLog;\nif (!approved) actionLog = ['Owner rejected the action. Nothing was changed. Incident assigned to on-call engineer.'];\nelse if (!ALLOWED.includes(a.proposed_action)) actionLog = ['Proposed action is not on the allow-list, refused. Escalated to a human.'];\nelse actionLog = ['[sandbox] pre-check: snapshot taken, action is reversible', '[sandbox] executing ' + a.proposed_action + ' …', '[sandbox] ' + a.proposed_action + ' completed in 4.2s', '[sandbox] re-check: all monitored URLs returned 200 · incident auto-resolved'];\nctx.approved = approved; ctx.actionLog = actionLog;\nconst prompt = `Write a short incident report (post-mortem) for the team. Data: ${JSON.stringify({scenario: ctx.scenario, diagnosis: a, approved: ctx.approved, actions: ctx.actionLog})}. Return JSON: title, summary (2 sentences), timeline (4-5 bullets), resolution (one sentence), prevention (3 bullets).`;\nconst _jp = prompt + \"\\n\\nReturn ONLY one valid JSON object, no markdown, no extra text, with exactly this shape: {\\\"title\\\": string, \\\"summary\\\": string, \\\"timeline\\\": [string, ...], \\\"resolution\\\": string, \\\"prevention\\\": [string, ...]}\";\nconst gbody = { model: \"openai/gpt-oss-120b\", temperature: 0.2, reasoning_effort: 'low', max_completion_tokens: 3500, messages: [{ role: 'user', content: _jp }] };\ngbody.response_format = { type: 'json_object' };\nreturn [{ json: { ctx, gbody } }];"
+      },
+      "id": "8e7b0005-e6f5-5ad7-a31b-feed70345020",
+      "name": "Run safe action (sandbox) + report brief",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1760,
+        -120
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.groq.com/openai/v1/chat/completions",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "groqApi",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify($json.gbody) }}",
+        "options": {
+          "timeout": 150000
+        }
+      },
+      "id": "ff2a51e2-4edb-5907-ab51-44349686a62a",
+      "name": "Incident report agent (free LLM)",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1980,
+        -120
+      ],
+      "credentials": {
+        "groqApi": {
+          "id": "GROQ_CREDENTIAL_ID",
+          "name": "Groq"
+        }
+      },
+      "retryOnFail": true,
+      "maxTries": 2,
+      "waitBetweenTries": 5000,
+      "onError": "continueErrorOutput"
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://openrouter.ai/api/v1/chat/completions",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "openRouterApi",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify(Object.assign({}, $('Run safe action (sandbox) + report brief').item.json.gbody, { model: 'nvidia/nemotron-3-ultra-550b-a55b:free', tools: undefined, reasoning_effort: undefined, max_completion_tokens: undefined, max_tokens: 4000 })) }}",
+        "options": {
+          "timeout": 150000
+        }
+      },
+      "id": "f216f0a1-0e88-5a5f-9f5f-f3af8c19e153",
+      "name": "Incident report agent (free LLM) · fallback",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1980,
+        80
+      ],
+      "credentials": {
+        "openRouterApi": {
+          "id": "OPENROUTER_CREDENTIAL_ID",
+          "name": "OpenRouter"
+        }
+      },
+      "retryOnFail": true,
+      "maxTries": 2,
+      "waitBetweenTries": 8000
+    },
+    {
+      "parameters": {
+        "jsCode": "\nconst esc = s => String(s ?? '').replace(/[&<>\"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','\"':'&quot;'}[c]));\nconst pick = (o, ...keys) => { for (const k of keys) { if (o && o[k] !== undefined && o[k] !== null && o[k] !== '') return o[k]; } return ''; };\nconst clip = (s, n) => String(s ?? '').slice(0, n);\nfunction gtext(r){\n  if (r && r.error) throw new Error('The free AI model is busy right now (' + clip(JSON.stringify(r.error), 160) + '). Please try again in a minute.');\n  const m = (((r || {}).choices || [])[0] || {}).message;\n  if (!m) throw new Error('The free AI model did not answer (' + clip(JSON.stringify(r), 160) + '). Please try again in a minute.');\n  let t = m.content; if (Array.isArray(t)) t = t.map(x => x.text || '').join('');\n  t = String(t || '').replace(/【[^】]*】/g, '').trim();\n  if (!t) throw new Error('The free AI model returned an empty answer. Please try again.');\n  return t;\n}\nfunction gjson(r){\n  const t = gtext(r).replace(/^```(?:json)?\\s*/i, '').replace(/```\\s*$/, '').trim();\n  try { return JSON.parse(t); } catch (e) {\n    const a = t.indexOf('{'), b = t.lastIndexOf('}');\n    if (a >= 0 && b > a) { try { return JSON.parse(t.slice(a, b + 1)); } catch (e2) {} }\n    throw new Error('The free AI model answered in a broken format. Please press back and try again.');\n  }\n}\nfunction gsources(r){\n  const m = ((((r || {}).choices) || [])[0] || {}).message || {}; const out = [];\n  for (const t of (m.executed_tools || [])) {\n    for (const x of String(t.output || '').matchAll(/【\\d+†([^†】]+)†([^】\\s]+)】/g)) {\n      const d = x[2].trim(); const title = x[1].replace(/\\s*L\\d+:\\s*/g, ' ').replace(/\\\\\\|/g, '|').replace(/\\s+/g, ' ').trim();\n      if (/^[a-z0-9.-]+\\.[a-z]{2,}$/i.test(d) && !out.find(o => o.title === title)) out.push({ title, uri: 'https://' + d });\n    }\n  }\n  return out;\n}\nconst arr = x => Array.isArray(x) ? x : (x ? [x] : []);\nconst CARD = 'style=\"background:#f6f7fb;border:1px solid #e3e6ef;border-radius:10px;padding:14px 16px;margin:12px 0;text-align:left\"';\nconst H = (t) => '<h3 style=\"margin:18px 0 6px;font-size:16px;text-align:left\">' + t + '</h3>';\nconst P = (t) => '<p style=\"margin:6px 0;text-align:left;line-height:1.5\">' + t + '</p>';\nconst UL = (a) => '<ul style=\"text-align:left;margin:6px 0 6px 18px;line-height:1.5\">' + arr(a).map(x => '<li>' + esc(typeof x === 'object' ? JSON.stringify(x) : x) + '</li>').join('') + '</ul>';\nconst BADGE = (t, c) => '<span style=\"display:inline-block;padding:3px 10px;border-radius:999px;background:' + c + ';color:#fff;font-size:12px;font-weight:600\">' + esc(t) + '</span>';\nconst TABLE = (rows) => '<table style=\"width:100%;font-size:14px;text-align:left;margin-top:6px\">' + rows.map(r => '<tr><td style=\"color:#666;padding:2px 8px 2px 0;vertical-align:top\">' + esc(r[0]) + '</td><td><b>' + esc(r[1]) + '</b></td></tr>').join('') + '</table>';\nconst GRID = (head, rows) => '<div style=\"overflow-x:auto\"><table style=\"width:100%;border-collapse:collapse;background:#fff;font-size:13px;text-align:left\"><tr style=\"background:#eaecf3\">' + head.map(h => '<th style=\"padding:5px\">' + esc(h) + '</th>').join('') + '</tr>' + rows.map(r => '<tr>' + r.map(c => '<td style=\"padding:5px;border-top:1px solid #e3e6ef;vertical-align:top\">' + c + '</td>').join('') + '</tr>').join('') + '</table></div>';\nconst LANG = l => /bang|বাং/i.test(String(l)) ? 'Bangla written in Bengali script (বাংলা অক্ষরে), never Banglish/Latin letters' : 'English';\nconst BLOG = t => String(t || '').split(/\\n/).map(l => l.trim()).filter(Boolean).map(l => /^#{1,4} /.test(l) ? '<h4 style=\"margin:12px 0 4px;text-align:left\">' + esc(l.replace(/^#+ /, '')) + '</h4>' : P(esc(l))).join('');\nconst nl2br = s => esc(s).replace(/\\n/g, '<br>');\nconst NOTE = '<div style=\"margin:18px 0 6px;padding:10px 12px;border-radius:8px;background:#fff8e1;border:1px solid #f3d27a;font-size:12.5px;text-align:left;line-height:1.5\">⚠️ Note: this public demo runs on free AI models, so accuracy is limited. With paid, better models the output is much better.<br>⚠️ নোট: এই ডেমোতে ফ্রি AI মডেল ব্যবহার করা হয়েছে, তাই নির্ভুলতা সীমিত। পেইড ও উন্নত মডেল ব্যবহার করলে আউটপুট অনেক ভালো হবে।</div>';\nconst FOOT = NOTE + '<p style=\"margin-top:14px;font-size:12px;color:#888;text-align:center\">Demo built with self-hosted n8n + free AI models (Groq gpt-oss / OpenRouter :free) by <a href=\"https://saizul.com/ai-automation-projects/\" target=\"_blank\">Saizul Amin</a>. All data is sample/fake. In production this connects to your real channels, CRM and systems.</p>';\n\nconst ctx = $('Run safe action (sandbox) + report brief').first().json.ctx;\nconst r = gjson($input.first().json);\nconst html = '<div style=\"text-align:center\">' + BADGE(ctx.approved ? 'Fixed after your approval' : 'Escalated to a human', ctx.approved ? '#1e8449' : '#d68910') + '</div>' +\n  '<div ' + CARD + '><b>⚙️ Action log</b><pre style=\"white-space:pre-wrap;font-size:12px;text-align:left\">' + esc(ctx.actionLog.join('\\n')) + '</pre></div>' +\n  '<div ' + CARD + '><b>📄 ' + esc(r.title) + '</b>' + P(esc(r.summary)) + H('Timeline') + UL(r.timeline) + P('<b>Resolution:</b> ' + esc(r.resolution)) + H('Prevention') + UL(r.prevention) + '</div>' +\n  '<div ' + CARD + '><b>Status board (before the fix)</b>' + ctx.board + '</div>' + FOOT;\nreturn [{ json: { html } }];\n"
+      },
+      "id": "8aa54940-8bc9-5703-8b77-6305e8f8f0b4",
+      "name": "Build incident report",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2200,
+        -120
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "\nconst esc = s => String(s ?? '').replace(/[&<>\"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','\"':'&quot;'}[c]));\nconst pick = (o, ...keys) => { for (const k of keys) { if (o && o[k] !== undefined && o[k] !== null && o[k] !== '') return o[k]; } return ''; };\nconst clip = (s, n) => String(s ?? '').slice(0, n);\nfunction gtext(r){\n  if (r && r.error) throw new Error('The free AI model is busy right now (' + clip(JSON.stringify(r.error), 160) + '). Please try again in a minute.');\n  const m = (((r || {}).choices || [])[0] || {}).message;\n  if (!m) throw new Error('The free AI model did not answer (' + clip(JSON.stringify(r), 160) + '). Please try again in a minute.');\n  let t = m.content; if (Array.isArray(t)) t = t.map(x => x.text || '').join('');\n  t = String(t || '').replace(/【[^】]*】/g, '').trim();\n  if (!t) throw new Error('The free AI model returned an empty answer. Please try again.');\n  return t;\n}\nfunction gjson(r){\n  const t = gtext(r).replace(/^```(?:json)?\\s*/i, '').replace(/```\\s*$/, '').trim();\n  try { return JSON.parse(t); } catch (e) {\n    const a = t.indexOf('{'), b = t.lastIndexOf('}');\n    if (a >= 0 && b > a) { try { return JSON.parse(t.slice(a, b + 1)); } catch (e2) {} }\n    throw new Error('The free AI model answered in a broken format. Please press back and try again.');\n  }\n}\nfunction gsources(r){\n  const m = ((((r || {}).choices) || [])[0] || {}).message || {}; const out = [];\n  for (const t of (m.executed_tools || [])) {\n    for (const x of String(t.output || '').matchAll(/【\\d+†([^†】]+)†([^】\\s]+)】/g)) {\n      const d = x[2].trim(); const title = x[1].replace(/\\s*L\\d+:\\s*/g, ' ').replace(/\\\\\\|/g, '|').replace(/\\s+/g, ' ').trim();\n      if (/^[a-z0-9.-]+\\.[a-z]{2,}$/i.test(d) && !out.find(o => o.title === title)) out.push({ title, uri: 'https://' + d });\n    }\n  }\n  return out;\n}\nconst arr = x => Array.isArray(x) ? x : (x ? [x] : []);\nconst CARD = 'style=\"background:#f6f7fb;border:1px solid #e3e6ef;border-radius:10px;padding:14px 16px;margin:12px 0;text-align:left\"';\nconst H = (t) => '<h3 style=\"margin:18px 0 6px;font-size:16px;text-align:left\">' + t + '</h3>';\nconst P = (t) => '<p style=\"margin:6px 0;text-align:left;line-height:1.5\">' + t + '</p>';\nconst UL = (a) => '<ul style=\"text-align:left;margin:6px 0 6px 18px;line-height:1.5\">' + arr(a).map(x => '<li>' + esc(typeof x === 'object' ? JSON.stringify(x) : x) + '</li>').join('') + '</ul>';\nconst BADGE = (t, c) => '<span style=\"display:inline-block;padding:3px 10px;border-radius:999px;background:' + c + ';color:#fff;font-size:12px;font-weight:600\">' + esc(t) + '</span>';\nconst TABLE = (rows) => '<table style=\"width:100%;font-size:14px;text-align:left;margin-top:6px\">' + rows.map(r => '<tr><td style=\"color:#666;padding:2px 8px 2px 0;vertical-align:top\">' + esc(r[0]) + '</td><td><b>' + esc(r[1]) + '</b></td></tr>').join('') + '</table>';\nconst GRID = (head, rows) => '<div style=\"overflow-x:auto\"><table style=\"width:100%;border-collapse:collapse;background:#fff;font-size:13px;text-align:left\"><tr style=\"background:#eaecf3\">' + head.map(h => '<th style=\"padding:5px\">' + esc(h) + '</th>').join('') + '</tr>' + rows.map(r => '<tr>' + r.map(c => '<td style=\"padding:5px;border-top:1px solid #e3e6ef;vertical-align:top\">' + c + '</td>').join('') + '</tr>').join('') + '</table></div>';\nconst LANG = l => /bang|বাং/i.test(String(l)) ? 'Bangla written in Bengali script (বাংলা অক্ষরে), never Banglish/Latin letters' : 'English';\nconst BLOG = t => String(t || '').split(/\\n/).map(l => l.trim()).filter(Boolean).map(l => /^#{1,4} /.test(l) ? '<h4 style=\"margin:12px 0 4px;text-align:left\">' + esc(l.replace(/^#+ /, '')) + '</h4>' : P(esc(l))).join('');\nconst nl2br = s => esc(s).replace(/\\n/g, '<br>');\nconst NOTE = '<div style=\"margin:18px 0 6px;padding:10px 12px;border-radius:8px;background:#fff8e1;border:1px solid #f3d27a;font-size:12.5px;text-align:left;line-height:1.5\">⚠️ Note: this public demo runs on free AI models, so accuracy is limited. With paid, better models the output is much better.<br>⚠️ নোট: এই ডেমোতে ফ্রি AI মডেল ব্যবহার করা হয়েছে, তাই নির্ভুলতা সীমিত। পেইড ও উন্নত মডেল ব্যবহার করলে আউটপুট অনেক ভালো হবে।</div>';\nconst FOOT = NOTE + '<p style=\"margin-top:14px;font-size:12px;color:#888;text-align:center\">Demo built with self-hosted n8n + free AI models (Groq gpt-oss / OpenRouter :free) by <a href=\"https://saizul.com/ai-automation-projects/\" target=\"_blank\">Saizul Amin</a>. All data is sample/fake. In production this connects to your real channels, CRM and systems.</p>';\n\nconst j = $input.first().json; const ctx = j.ctx;\nconst html = '<div style=\"text-align:center\">' + BADGE(ctx.a.incident ? 'Incident noted · no automatic action needed' : 'All systems healthy', ctx.a.incident ? '#d68910' : '#1e8449') + '</div>' +\n  '<div ' + CARD + '><b>Live status board</b>' + ctx.board + '</div>' + ctx.diag +\n  (ctx.a.manual_followups && ctx.a.manual_followups.length && ctx.a.incident ? '<div ' + CARD + '><b>For the team</b>' + UL(ctx.a.manual_followups) + '</div>' : '') +\n  P('In production this check runs every minute; you only hear from the agent when something real happens.') + FOOT;\nreturn [{ json: { html } }];\n"
+      },
+      "id": "c01e41af-45db-5628-92fc-30913d75dd32",
+      "name": "All-clear report",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1540,
+        140
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "completion",
+        "respondWith": "showText",
+        "responseText": "={{ $json.html }}",
+        "options": {
+          "formTitle": "Incident report"
+        }
+      },
+      "id": "29d0996d-aeaa-565e-9a09-1037498dd1de",
+      "name": "Show incident report",
+      "type": "n8n-nodes-base.form",
+      "typeVersion": 2.5,
+      "position": [
+        2420,
+        -120
+      ],
+      "webhookId": "29d0996d-aeaa-565e-9a09-1037498dd1de"
+    },
+    {
+      "parameters": {
+        "operation": "completion",
+        "respondWith": "showText",
+        "responseText": "={{ $json.html }}",
+        "options": {
+          "formTitle": "Health report"
+        }
+      },
+      "id": "49c7c337-1627-5586-a13d-c7f5da2cfcd0",
+      "name": "Show health report",
+      "type": "n8n-nodes-base.form",
+      "typeVersion": 2.5,
+      "position": [
+        1760,
+        140
+      ],
+      "webhookId": "49c7c337-1627-5586-a13d-c7f5da2cfcd0"
+    }
+  ],
+  "connections": {
+    "Triage + diagnose agents (free LLM)": {
+      "main": [
+        [
+          {
+            "node": "Status board + approval page",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Triage + diagnose agents (free LLM) · fallback",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Incident report agent (free LLM)": {
+      "main": [
+        [
+          {
+            "node": "Build incident report",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Incident report agent (free LLM) · fallback",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Demo form": {
+      "main": [
+        [
+          {
+            "node": "Start + validate targets",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Start + validate targets": {
+      "main": [
+        [
+          {
+            "node": "Uptime check (HTTP)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Uptime check (HTTP)": {
+      "main": [
+        [
+          {
+            "node": "Collect signals + triage/diagnose brief",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Collect signals + triage/diagnose brief": {
+      "main": [
+        [
+          {
+            "node": "Triage + diagnose agents (free LLM)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Triage + diagnose agents (free LLM) · fallback": {
+      "main": [
+        [
+          {
+            "node": "Status board + approval page",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Status board + approval page": {
+      "main": [
+        [
+          {
+            "node": "Needs approval?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Needs approval?": {
+      "main": [
+        [
+          {
+            "node": "Your approval",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "All-clear report",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Your approval": {
+      "main": [
+        [
+          {
+            "node": "Run safe action (sandbox) + report brief",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Run safe action (sandbox) + report brief": {
+      "main": [
+        [
+          {
+            "node": "Incident report agent (free LLM)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Incident report agent (free LLM) · fallback": {
+      "main": [
+        [
+          {
+            "node": "Build incident report",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build incident report": {
+      "main": [
+        [
+          {
+            "node": "Show incident report",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "All-clear report": {
+      "main": [
+        [
+          {
+            "node": "Show health report",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "timezone": "Asia/Dhaka",
+    "saveDataSuccessExecution": "all",
+    "saveManualExecutions": true,
+    "callerPolicy": "workflowsFromSameOwner"
+  },
+  "tags": []
+}

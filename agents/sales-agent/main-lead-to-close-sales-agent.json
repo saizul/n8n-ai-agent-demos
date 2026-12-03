@@ -1,0 +1,381 @@
+{
+  "id": "szDemoSales00002",
+  "name": "DEMO 2 · Lead-to-Close Sales Agent (scoring + instant reply + booking)",
+  "nodes": [
+    {
+      "parameters": {
+        "content": "## Lead-to-Close Sales Agent\nLead form → AI scoring agent → instant first reply (Bangla/English) → booking agent offers real free slots → CRM record + sales alert + follow-up sequence.\n\n**Public demo:** `/form/demo-sales-agent`\n\nProduction: Meta Lead Ads / website form in, WhatsApp/Messenger reply, Google Calendar + CRM (GoHighLevel/Sheets).",
+        "height": 260,
+        "width": 460,
+        "color": 5
+      },
+      "id": "ca95a3e2-eae2-53fe-9a6e-13d21f11d978",
+      "name": "Note 0",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -420,
+        -320
+      ]
+    },
+    {
+      "parameters": {
+        "formTitle": "Lead-to-Close Sales Agent · live demo",
+        "formDescription": "Fill this like a real customer enquiry. The AI scores the lead, writes the instant reply your customer would get on WhatsApp, and books a call in a real free slot.\n\nNote: this public demo runs on free AI models, so accuracy is limited. With paid, better models the output is much better.\nনোট: এই ডেমোতে ফ্রি AI মডেল ব্যবহার করা হয়েছে, তাই নির্ভুলতা সীমিত। পেইড ও উন্নত মডেল ব্যবহার করলে আউটপুট অনেক ভালো হবে।",
+        "formFields": {
+          "values": [
+            {
+              "fieldLabel": "Your name",
+              "fieldName": "name",
+              "fieldType": "text",
+              "requiredField": true
+            },
+            {
+              "fieldLabel": "Email",
+              "fieldName": "email",
+              "fieldType": "email",
+              "requiredField": false
+            },
+            {
+              "fieldLabel": "WhatsApp number",
+              "fieldName": "phone",
+              "fieldType": "text",
+              "requiredField": false,
+              "placeholder": "+8801..."
+            },
+            {
+              "fieldLabel": "Business type",
+              "fieldName": "business",
+              "fieldType": "text",
+              "requiredField": false,
+              "placeholder": "e.g. clothing F-commerce page"
+            },
+            {
+              "fieldLabel": "What do you need?",
+              "fieldName": "need",
+              "fieldType": "textarea",
+              "requiredField": true,
+              "placeholder": "e.g. I want an AI chatbot for my Facebook page that takes orders"
+            },
+            {
+              "fieldLabel": "Budget",
+              "fieldName": "budget",
+              "fieldType": "dropdown",
+              "requiredField": false,
+              "fieldOptions": {
+                "values": [
+                  {
+                    "option": "Under 15,000 BDT"
+                  },
+                  {
+                    "option": "15,000 - 50,000 BDT"
+                  },
+                  {
+                    "option": "50,000 - 150,000 BDT"
+                  },
+                  {
+                    "option": "150,000+ BDT"
+                  },
+                  {
+                    "option": "Not sure yet"
+                  }
+                ]
+              }
+            },
+            {
+              "fieldLabel": "When do you want to start?",
+              "fieldName": "timeline",
+              "fieldType": "dropdown",
+              "requiredField": false,
+              "fieldOptions": {
+                "values": [
+                  {
+                    "option": "This week"
+                  },
+                  {
+                    "option": "This month"
+                  },
+                  {
+                    "option": "In 1-3 months"
+                  },
+                  {
+                    "option": "Just exploring"
+                  }
+                ]
+              }
+            },
+            {
+              "fieldLabel": "Reply language",
+              "fieldName": "language",
+              "fieldType": "dropdown",
+              "requiredField": false,
+              "fieldOptions": {
+                "values": [
+                  {
+                    "option": "English"
+                  },
+                  {
+                    "option": "Bangla"
+                  }
+                ]
+              }
+            }
+          ]
+        },
+        "responseMode": "lastNode",
+        "options": {
+          "path": "demo-sales-agent",
+          "buttonLabel": "Send enquiry",
+          "appendAttribution": false,
+          "ignoreBots": true
+        }
+      },
+      "id": "b7f72618-269f-5b8f-b77e-7cec1747185b",
+      "name": "Demo form",
+      "type": "n8n-nodes-base.formTrigger",
+      "typeVersion": 2.5,
+      "position": [
+        0,
+        0
+      ],
+      "webhookId": "455076e4-b97a-5b8d-8b12-197bd8bce37f"
+    },
+    {
+      "parameters": {
+        "jsCode": "\nconst esc = s => String(s ?? '').replace(/[&<>\"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','\"':'&quot;'}[c]));\nconst pick = (o, ...keys) => { for (const k of keys) { if (o && o[k] !== undefined && o[k] !== null && o[k] !== '') return o[k]; } return ''; };\nconst clip = (s, n) => String(s ?? '').slice(0, n);\nfunction gtext(r){\n  if (r && r.error) throw new Error('The free AI model is busy right now (' + clip(JSON.stringify(r.error), 160) + '). Please try again in a minute.');\n  const m = (((r || {}).choices || [])[0] || {}).message;\n  if (!m) throw new Error('The free AI model did not answer (' + clip(JSON.stringify(r), 160) + '). Please try again in a minute.');\n  let t = m.content; if (Array.isArray(t)) t = t.map(x => x.text || '').join('');\n  t = String(t || '').replace(/【[^】]*】/g, '').trim();\n  if (!t) throw new Error('The free AI model returned an empty answer. Please try again.');\n  return t;\n}\nfunction gjson(r){\n  const t = gtext(r).replace(/^```(?:json)?\\s*/i, '').replace(/```\\s*$/, '').trim();\n  try { return JSON.parse(t); } catch (e) {\n    const a = t.indexOf('{'), b = t.lastIndexOf('}');\n    if (a >= 0 && b > a) { try { return JSON.parse(t.slice(a, b + 1)); } catch (e2) {} }\n    throw new Error('The free AI model answered in a broken format. Please press back and try again.');\n  }\n}\nfunction gsources(r){\n  const m = ((((r || {}).choices) || [])[0] || {}).message || {}; const out = [];\n  for (const t of (m.executed_tools || [])) {\n    for (const x of String(t.output || '').matchAll(/【\\d+†([^†】]+)†([^】\\s]+)】/g)) {\n      const d = x[2].trim(); const title = x[1].replace(/\\s*L\\d+:\\s*/g, ' ').replace(/\\\\\\|/g, '|').replace(/\\s+/g, ' ').trim();\n      if (/^[a-z0-9.-]+\\.[a-z]{2,}$/i.test(d) && !out.find(o => o.title === title)) out.push({ title, uri: 'https://' + d });\n    }\n  }\n  return out;\n}\nconst arr = x => Array.isArray(x) ? x : (x ? [x] : []);\nconst CARD = 'style=\"background:#f6f7fb;border:1px solid #e3e6ef;border-radius:10px;padding:14px 16px;margin:12px 0;text-align:left\"';\nconst H = (t) => '<h3 style=\"margin:18px 0 6px;font-size:16px;text-align:left\">' + t + '</h3>';\nconst P = (t) => '<p style=\"margin:6px 0;text-align:left;line-height:1.5\">' + t + '</p>';\nconst UL = (a) => '<ul style=\"text-align:left;margin:6px 0 6px 18px;line-height:1.5\">' + arr(a).map(x => '<li>' + esc(typeof x === 'object' ? JSON.stringify(x) : x) + '</li>').join('') + '</ul>';\nconst BADGE = (t, c) => '<span style=\"display:inline-block;padding:3px 10px;border-radius:999px;background:' + c + ';color:#fff;font-size:12px;font-weight:600\">' + esc(t) + '</span>';\nconst TABLE = (rows) => '<table style=\"width:100%;font-size:14px;text-align:left;margin-top:6px\">' + rows.map(r => '<tr><td style=\"color:#666;padding:2px 8px 2px 0;vertical-align:top\">' + esc(r[0]) + '</td><td><b>' + esc(r[1]) + '</b></td></tr>').join('') + '</table>';\nconst GRID = (head, rows) => '<div style=\"overflow-x:auto\"><table style=\"width:100%;border-collapse:collapse;background:#fff;font-size:13px;text-align:left\"><tr style=\"background:#eaecf3\">' + head.map(h => '<th style=\"padding:5px\">' + esc(h) + '</th>').join('') + '</tr>' + rows.map(r => '<tr>' + r.map(c => '<td style=\"padding:5px;border-top:1px solid #e3e6ef;vertical-align:top\">' + c + '</td>').join('') + '</tr>').join('') + '</table></div>';\nconst LANG = l => /bang|বাং/i.test(String(l)) ? 'Bangla written in Bengali script (বাংলা অক্ষরে), never Banglish/Latin letters' : 'English';\nconst BLOG = t => String(t || '').split(/\\n/).map(l => l.trim()).filter(Boolean).map(l => /^#{1,4} /.test(l) ? '<h4 style=\"margin:12px 0 4px;text-align:left\">' + esc(l.replace(/^#+ /, '')) + '</h4>' : P(esc(l))).join('');\nconst nl2br = s => esc(s).replace(/\\n/g, '<br>');\nconst NOTE = '<div style=\"margin:18px 0 6px;padding:10px 12px;border-radius:8px;background:#fff8e1;border:1px solid #f3d27a;font-size:12.5px;text-align:left;line-height:1.5\">⚠️ Note: this public demo runs on free AI models, so accuracy is limited. With paid, better models the output is much better.<br>⚠️ নোট: এই ডেমোতে ফ্রি AI মডেল ব্যবহার করা হয়েছে, তাই নির্ভুলতা সীমিত। পেইড ও উন্নত মডেল ব্যবহার করলে আউটপুট অনেক ভালো হবে।</div>';\nconst FOOT = NOTE + '<p style=\"margin-top:14px;font-size:12px;color:#888;text-align:center\">Demo built with self-hosted n8n + free AI models (Groq gpt-oss / OpenRouter :free) by <a href=\"https://saizul.com/ai-automation-projects/\" target=\"_blank\">Saizul Amin</a>. All data is sample/fake. In production this connects to your real channels, CRM and systems.</p>';\n\nconst sd = $getWorkflowStaticData('global');\nconst _now = new Date(Date.now() + 6 * 3600e3).toISOString();\nconst hour = _now.slice(0, 13), day = _now.slice(0, 10);\nif (!sd.rl || sd.rl.h !== hour) sd.rl = { h: hour, n: 0 };\nif (!sd.rd || sd.rd.d !== day) sd.rd = { d: day, n: 0 };\nsd.rl.n++; sd.rd.n++;\nif (sd.rl.n > 30) throw new Error('This public demo has reached its hourly limit (free AI quota). Please try again later. / ডেমোর ঘণ্টাভিত্তিক সীমা শেষ, একটু পরে চেষ্টা করুন।');\nif (sd.rd.n > 150) throw new Error('This public demo has reached its daily limit (free AI quota). Please try again tomorrow. / আজকের সীমা শেষ, আগামীকাল চেষ্টা করুন।');\n\nconst f = $input.first().json;\nconst lead = { name: pick(f,'name','Your name'), email: pick(f,'email','Email'), phone: pick(f,'phone','WhatsApp number'),\n  business: pick(f,'business','Business type'), need: pick(f,'need','What do you need?'), budget: pick(f,'budget','Budget') || 'Not sure yet',\n  timeline: pick(f,'timeline','When do you want to start?') || 'Just exploring', language: pick(f,'language','Reply language') || 'English', received: new Date().toISOString() };\nconst ctx = { lead };\nconst prompt = `You are the lead-scoring and first-reply agent for an AI automation agency (services: AI chatbots for Messenger/WhatsApp, n8n automation, voice agents, websites; projects start at 15,000 BDT). Score this lead and write the instant first reply.\nLead: ${JSON.stringify(lead)}\n\nScoring: budget fit 40%, urgency 30%, clarity of need 30%. Return JSON: score (0-100), tier (Hot, Warm or Cold), intent_summary (one sentence), reasons (3 short bullets), recommended_service, first_reply (WhatsApp style, in ${LANG(lead.language)}, warm and human, max 70 words, mention you can book a quick call), follow_ups (exactly 3 short follow-up messages in ${LANG(lead.language)} for day 1, day 3 and day 7 if they do not reply), sales_alert (one line for the sales owner).`;\nconst _jp = prompt + \"\\n\\nReturn ONLY one valid JSON object, no markdown, no extra text, with exactly this shape: {\\\"score\\\": number, \\\"tier\\\": string, \\\"intent_summary\\\": string, \\\"reasons\\\": [string, ...], \\\"recommended_service\\\": string, \\\"first_reply\\\": string, \\\"follow_ups\\\": [string, ...], \\\"sales_alert\\\": string}\";\nconst gbody = { model: \"openai/gpt-oss-120b\", temperature: 0.4, reasoning_effort: 'low', max_completion_tokens: 3500, messages: [{ role: 'user', content: _jp }] };\ngbody.response_format = { type: 'json_object' };\nreturn [{ json: { ctx, gbody } }];"
+      },
+      "id": "fcbec422-df0c-5398-a707-b3d231e748d5",
+      "name": "Start + scoring brief",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        220,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.groq.com/openai/v1/chat/completions",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "groqApi",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify($json.gbody) }}",
+        "options": {
+          "timeout": 150000
+        }
+      },
+      "id": "e00edf4e-6cf8-5511-880b-7054ea1053ed",
+      "name": "Scoring + reply agent (free LLM)",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        440,
+        0
+      ],
+      "credentials": {
+        "groqApi": {
+          "id": "GROQ_CREDENTIAL_ID",
+          "name": "Groq"
+        }
+      },
+      "retryOnFail": true,
+      "maxTries": 2,
+      "waitBetweenTries": 5000,
+      "onError": "continueErrorOutput"
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://openrouter.ai/api/v1/chat/completions",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "openRouterApi",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify(Object.assign({}, $('Start + scoring brief').item.json.gbody, { model: 'nvidia/nemotron-3-ultra-550b-a55b:free', tools: undefined, reasoning_effort: undefined, max_completion_tokens: undefined, max_tokens: 4000 })) }}",
+        "options": {
+          "timeout": 150000
+        }
+      },
+      "id": "911816a1-b92f-5c6f-9b6d-0d6c4a9bc415",
+      "name": "Scoring + reply agent (free LLM) · fallback",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        440,
+        200
+      ],
+      "credentials": {
+        "openRouterApi": {
+          "id": "OPENROUTER_CREDENTIAL_ID",
+          "name": "OpenRouter"
+        }
+      },
+      "retryOnFail": true,
+      "maxTries": 2,
+      "waitBetweenTries": 8000
+    },
+    {
+      "parameters": {
+        "jsCode": "\nconst esc = s => String(s ?? '').replace(/[&<>\"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','\"':'&quot;'}[c]));\nconst pick = (o, ...keys) => { for (const k of keys) { if (o && o[k] !== undefined && o[k] !== null && o[k] !== '') return o[k]; } return ''; };\nconst clip = (s, n) => String(s ?? '').slice(0, n);\nfunction gtext(r){\n  if (r && r.error) throw new Error('The free AI model is busy right now (' + clip(JSON.stringify(r.error), 160) + '). Please try again in a minute.');\n  const m = (((r || {}).choices || [])[0] || {}).message;\n  if (!m) throw new Error('The free AI model did not answer (' + clip(JSON.stringify(r), 160) + '). Please try again in a minute.');\n  let t = m.content; if (Array.isArray(t)) t = t.map(x => x.text || '').join('');\n  t = String(t || '').replace(/【[^】]*】/g, '').trim();\n  if (!t) throw new Error('The free AI model returned an empty answer. Please try again.');\n  return t;\n}\nfunction gjson(r){\n  const t = gtext(r).replace(/^```(?:json)?\\s*/i, '').replace(/```\\s*$/, '').trim();\n  try { return JSON.parse(t); } catch (e) {\n    const a = t.indexOf('{'), b = t.lastIndexOf('}');\n    if (a >= 0 && b > a) { try { return JSON.parse(t.slice(a, b + 1)); } catch (e2) {} }\n    throw new Error('The free AI model answered in a broken format. Please press back and try again.');\n  }\n}\nfunction gsources(r){\n  const m = ((((r || {}).choices) || [])[0] || {}).message || {}; const out = [];\n  for (const t of (m.executed_tools || [])) {\n    for (const x of String(t.output || '').matchAll(/【\\d+†([^†】]+)†([^】\\s]+)】/g)) {\n      const d = x[2].trim(); const title = x[1].replace(/\\s*L\\d+:\\s*/g, ' ').replace(/\\\\\\|/g, '|').replace(/\\s+/g, ' ').trim();\n      if (/^[a-z0-9.-]+\\.[a-z]{2,}$/i.test(d) && !out.find(o => o.title === title)) out.push({ title, uri: 'https://' + d });\n    }\n  }\n  return out;\n}\nconst arr = x => Array.isArray(x) ? x : (x ? [x] : []);\nconst CARD = 'style=\"background:#f6f7fb;border:1px solid #e3e6ef;border-radius:10px;padding:14px 16px;margin:12px 0;text-align:left\"';\nconst H = (t) => '<h3 style=\"margin:18px 0 6px;font-size:16px;text-align:left\">' + t + '</h3>';\nconst P = (t) => '<p style=\"margin:6px 0;text-align:left;line-height:1.5\">' + t + '</p>';\nconst UL = (a) => '<ul style=\"text-align:left;margin:6px 0 6px 18px;line-height:1.5\">' + arr(a).map(x => '<li>' + esc(typeof x === 'object' ? JSON.stringify(x) : x) + '</li>').join('') + '</ul>';\nconst BADGE = (t, c) => '<span style=\"display:inline-block;padding:3px 10px;border-radius:999px;background:' + c + ';color:#fff;font-size:12px;font-weight:600\">' + esc(t) + '</span>';\nconst TABLE = (rows) => '<table style=\"width:100%;font-size:14px;text-align:left;margin-top:6px\">' + rows.map(r => '<tr><td style=\"color:#666;padding:2px 8px 2px 0;vertical-align:top\">' + esc(r[0]) + '</td><td><b>' + esc(r[1]) + '</b></td></tr>').join('') + '</table>';\nconst GRID = (head, rows) => '<div style=\"overflow-x:auto\"><table style=\"width:100%;border-collapse:collapse;background:#fff;font-size:13px;text-align:left\"><tr style=\"background:#eaecf3\">' + head.map(h => '<th style=\"padding:5px\">' + esc(h) + '</th>').join('') + '</tr>' + rows.map(r => '<tr>' + r.map(c => '<td style=\"padding:5px;border-top:1px solid #e3e6ef;vertical-align:top\">' + c + '</td>').join('') + '</tr>').join('') + '</table></div>';\nconst LANG = l => /bang|বাং/i.test(String(l)) ? 'Bangla written in Bengali script (বাংলা অক্ষরে), never Banglish/Latin letters' : 'English';\nconst BLOG = t => String(t || '').split(/\\n/).map(l => l.trim()).filter(Boolean).map(l => /^#{1,4} /.test(l) ? '<h4 style=\"margin:12px 0 4px;text-align:left\">' + esc(l.replace(/^#+ /, '')) + '</h4>' : P(esc(l))).join('');\nconst nl2br = s => esc(s).replace(/\\n/g, '<br>');\nconst NOTE = '<div style=\"margin:18px 0 6px;padding:10px 12px;border-radius:8px;background:#fff8e1;border:1px solid #f3d27a;font-size:12.5px;text-align:left;line-height:1.5\">⚠️ Note: this public demo runs on free AI models, so accuracy is limited. With paid, better models the output is much better.<br>⚠️ নোট: এই ডেমোতে ফ্রি AI মডেল ব্যবহার করা হয়েছে, তাই নির্ভুলতা সীমিত। পেইড ও উন্নত মডেল ব্যবহার করলে আউটপুট অনেক ভালো হবে।</div>';\nconst FOOT = NOTE + '<p style=\"margin-top:14px;font-size:12px;color:#888;text-align:center\">Demo built with self-hosted n8n + free AI models (Groq gpt-oss / OpenRouter :free) by <a href=\"https://saizul.com/ai-automation-projects/\" target=\"_blank\">Saizul Amin</a>. All data is sample/fake. In production this connects to your real channels, CRM and systems.</p>';\n\nconst ctx = $('Start + scoring brief').first().json.ctx;\nctx.ai = gjson($input.first().json);\nconst sd = $getWorkflowStaticData('global');\nsd.crm = sd.crm || []; sd.booked = sd.booked || [];\nctx.crmId = 'LEAD-' + String(1001 + sd.crm.length);\nsd.crm.push({ id: ctx.crmId, name: ctx.lead.name, tier: ctx.ai.tier, score: ctx.ai.score, at: ctx.lead.received });\nif (sd.crm.length > 500) sd.crm = sd.crm.slice(-500);\n// next free 30-min call slots: Sat-Thu, 11:00 / 15:00 / 17:00 Dhaka time\nconst slots = []; const now = new Date(Date.now() + 6*3600e3);\nfor (let d = 1; slots.length < 6 && d < 14; d++) {\n  const day = new Date(now.getTime() + d*86400e3);\n  if (day.getUTCDay() === 5) continue; // Friday off\n  for (const h of [11, 15, 17]) {\n    const label = day.toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short', timeZone: 'UTC' }) + ' · ' + (h > 12 ? (h-12) + ':00 PM' : h + ':00 AM') + ' (Dhaka)';\n    if (!sd.booked.includes(label) && slots.length < 6) slots.push(label);\n  }\n}\nctx.slots = slots;\nconst tierColor = { Hot: '#c0392b', Warm: '#d68910', Cold: '#5d6d7e' }[ctx.ai.tier] || '#5d6d7e';\nconst html = '<div ' + CARD + '>' + BADGE(ctx.ai.tier + ' lead · ' + ctx.ai.score + '/100', tierColor) +\n  P('<b>AI summary:</b> ' + esc(ctx.ai.intent_summary)) + P('<b>Recommended service:</b> ' + esc(ctx.ai.recommended_service)) + '</div>' +\n  '<div ' + CARD + '><b>💬 Instant reply sent to ' + esc(ctx.lead.name) + ' on WhatsApp (in seconds):</b>' + P(nl2br(ctx.ai.first_reply)) + '</div>';\nconst formDef = [\n  { fieldLabel: 'AI result', fieldName: 'info', fieldType: 'html', html },\n  { fieldLabel: 'Book a free 30-minute call', fieldName: 'slot', fieldType: 'dropdown', requiredField: true, fieldOptions: { values: slots.map(s => ({ option: s })) } }\n];\nreturn [{ json: { ctx, formDef: JSON.stringify(formDef) } }];\n"
+      },
+      "id": "9af6d1b5-7f56-58c5-b776-487f29bc5817",
+      "name": "CRM upsert + find free slots",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        660,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "page",
+        "defineForm": "json",
+        "jsonOutput": "={{ $json.formDef }}",
+        "options": {
+          "formTitle": "Step 2 · Your lead was scored and answered",
+          "formDescription": "This is what the customer receives. Now the booking agent offers real free slots from the calendar.",
+          "buttonLabel": "Book this slot"
+        }
+      },
+      "id": "463213a3-debf-599b-88e4-7d18f0092001",
+      "name": "Booking agent · pick a slot",
+      "type": "n8n-nodes-base.form",
+      "typeVersion": 2.5,
+      "position": [
+        880,
+        0
+      ],
+      "webhookId": "6ffb2fe1-0959-5cd0-bb06-c007203d9972"
+    },
+    {
+      "parameters": {
+        "jsCode": "\nconst esc = s => String(s ?? '').replace(/[&<>\"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','\"':'&quot;'}[c]));\nconst pick = (o, ...keys) => { for (const k of keys) { if (o && o[k] !== undefined && o[k] !== null && o[k] !== '') return o[k]; } return ''; };\nconst clip = (s, n) => String(s ?? '').slice(0, n);\nfunction gtext(r){\n  if (r && r.error) throw new Error('The free AI model is busy right now (' + clip(JSON.stringify(r.error), 160) + '). Please try again in a minute.');\n  const m = (((r || {}).choices || [])[0] || {}).message;\n  if (!m) throw new Error('The free AI model did not answer (' + clip(JSON.stringify(r), 160) + '). Please try again in a minute.');\n  let t = m.content; if (Array.isArray(t)) t = t.map(x => x.text || '').join('');\n  t = String(t || '').replace(/【[^】]*】/g, '').trim();\n  if (!t) throw new Error('The free AI model returned an empty answer. Please try again.');\n  return t;\n}\nfunction gjson(r){\n  const t = gtext(r).replace(/^```(?:json)?\\s*/i, '').replace(/```\\s*$/, '').trim();\n  try { return JSON.parse(t); } catch (e) {\n    const a = t.indexOf('{'), b = t.lastIndexOf('}');\n    if (a >= 0 && b > a) { try { return JSON.parse(t.slice(a, b + 1)); } catch (e2) {} }\n    throw new Error('The free AI model answered in a broken format. Please press back and try again.');\n  }\n}\nfunction gsources(r){\n  const m = ((((r || {}).choices) || [])[0] || {}).message || {}; const out = [];\n  for (const t of (m.executed_tools || [])) {\n    for (const x of String(t.output || '').matchAll(/【\\d+†([^†】]+)†([^】\\s]+)】/g)) {\n      const d = x[2].trim(); const title = x[1].replace(/\\s*L\\d+:\\s*/g, ' ').replace(/\\\\\\|/g, '|').replace(/\\s+/g, ' ').trim();\n      if (/^[a-z0-9.-]+\\.[a-z]{2,}$/i.test(d) && !out.find(o => o.title === title)) out.push({ title, uri: 'https://' + d });\n    }\n  }\n  return out;\n}\nconst arr = x => Array.isArray(x) ? x : (x ? [x] : []);\nconst CARD = 'style=\"background:#f6f7fb;border:1px solid #e3e6ef;border-radius:10px;padding:14px 16px;margin:12px 0;text-align:left\"';\nconst H = (t) => '<h3 style=\"margin:18px 0 6px;font-size:16px;text-align:left\">' + t + '</h3>';\nconst P = (t) => '<p style=\"margin:6px 0;text-align:left;line-height:1.5\">' + t + '</p>';\nconst UL = (a) => '<ul style=\"text-align:left;margin:6px 0 6px 18px;line-height:1.5\">' + arr(a).map(x => '<li>' + esc(typeof x === 'object' ? JSON.stringify(x) : x) + '</li>').join('') + '</ul>';\nconst BADGE = (t, c) => '<span style=\"display:inline-block;padding:3px 10px;border-radius:999px;background:' + c + ';color:#fff;font-size:12px;font-weight:600\">' + esc(t) + '</span>';\nconst TABLE = (rows) => '<table style=\"width:100%;font-size:14px;text-align:left;margin-top:6px\">' + rows.map(r => '<tr><td style=\"color:#666;padding:2px 8px 2px 0;vertical-align:top\">' + esc(r[0]) + '</td><td><b>' + esc(r[1]) + '</b></td></tr>').join('') + '</table>';\nconst GRID = (head, rows) => '<div style=\"overflow-x:auto\"><table style=\"width:100%;border-collapse:collapse;background:#fff;font-size:13px;text-align:left\"><tr style=\"background:#eaecf3\">' + head.map(h => '<th style=\"padding:5px\">' + esc(h) + '</th>').join('') + '</tr>' + rows.map(r => '<tr>' + r.map(c => '<td style=\"padding:5px;border-top:1px solid #e3e6ef;vertical-align:top\">' + c + '</td>').join('') + '</tr>').join('') + '</table></div>';\nconst LANG = l => /bang|বাং/i.test(String(l)) ? 'Bangla written in Bengali script (বাংলা অক্ষরে), never Banglish/Latin letters' : 'English';\nconst BLOG = t => String(t || '').split(/\\n/).map(l => l.trim()).filter(Boolean).map(l => /^#{1,4} /.test(l) ? '<h4 style=\"margin:12px 0 4px;text-align:left\">' + esc(l.replace(/^#+ /, '')) + '</h4>' : P(esc(l))).join('');\nconst nl2br = s => esc(s).replace(/\\n/g, '<br>');\nconst NOTE = '<div style=\"margin:18px 0 6px;padding:10px 12px;border-radius:8px;background:#fff8e1;border:1px solid #f3d27a;font-size:12.5px;text-align:left;line-height:1.5\">⚠️ Note: this public demo runs on free AI models, so accuracy is limited. With paid, better models the output is much better.<br>⚠️ নোট: এই ডেমোতে ফ্রি AI মডেল ব্যবহার করা হয়েছে, তাই নির্ভুলতা সীমিত। পেইড ও উন্নত মডেল ব্যবহার করলে আউটপুট অনেক ভালো হবে।</div>';\nconst FOOT = NOTE + '<p style=\"margin-top:14px;font-size:12px;color:#888;text-align:center\">Demo built with self-hosted n8n + free AI models (Groq gpt-oss / OpenRouter :free) by <a href=\"https://saizul.com/ai-automation-projects/\" target=\"_blank\">Saizul Amin</a>. All data is sample/fake. In production this connects to your real channels, CRM and systems.</p>';\n\nconst ctx = $('CRM upsert + find free slots').first().json.ctx;\nconst slot = $input.first().json.slot || $input.first().json['Book a free 30-minute call'] || ctx.slots[0];\nconst sd = $getWorkflowStaticData('global'); sd.booked = sd.booked || []; sd.booked.push(slot); if (sd.booked.length > 300) sd.booked = sd.booked.slice(-300);\nconst days = ['Day 1', 'Day 3', 'Day 7'];\nconst html = '<div style=\"text-align:center\">' + BADGE('Call booked · ' + slot, '#1e8449') + '</div>' +\n  '<div ' + CARD + '><b>🗂️ CRM record ' + esc(ctx.crmId) + '</b>' +\n  '<table style=\"width:100%;font-size:14px;text-align:left;margin-top:6px\">' +\n  [['Name', ctx.lead.name], ['Phone', ctx.lead.phone || '-'], ['Email', ctx.lead.email || '-'], ['Business', ctx.lead.business || '-'], ['Budget', ctx.lead.budget], ['Timeline', ctx.lead.timeline], ['Score', ctx.ai.score + '/100 (' + ctx.ai.tier + ')'], ['Pipeline stage', 'Call booked'], ['Call', slot]]\n    .map(r => '<tr><td style=\"color:#666;padding:2px 8px 2px 0\">' + r[0] + '</td><td><b>' + esc(r[1]) + '</b></td></tr>').join('') + '</table>' +\n  '<b>Why this score:</b>' + UL(ctx.ai.reasons) + '</div>' +\n  '<div ' + CARD + '><b>🔔 Sales alert sent to the owner (Telegram):</b>' + P(esc(ctx.ai.sales_alert)) + '</div>' +\n  '<div ' + CARD + '><b>⏱️ Follow-up sequence (stops automatically when the lead replies):</b>' +\n  (ctx.ai.follow_ups || []).map((m, i) => P('<b>' + (days[i] || 'Later') + ':</b> ' + esc(m))).join('') + '</div>' + FOOT;\nreturn [{ json: { html } }];\n"
+      },
+      "id": "cb5a737f-fc7d-5c11-af26-ea9700f74e36",
+      "name": "Book + CRM + alerts",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1100,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "completion",
+        "respondWith": "showText",
+        "responseText": "={{ $json.html }}",
+        "options": {
+          "formTitle": "Booked"
+        }
+      },
+      "id": "512383c7-ca54-5318-b2e3-35665353738a",
+      "name": "Show booking + CRM",
+      "type": "n8n-nodes-base.form",
+      "typeVersion": 2.5,
+      "position": [
+        1320,
+        0
+      ],
+      "webhookId": "512383c7-ca54-5318-b2e3-35665353738a"
+    }
+  ],
+  "connections": {
+    "Scoring + reply agent (free LLM)": {
+      "main": [
+        [
+          {
+            "node": "CRM upsert + find free slots",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Scoring + reply agent (free LLM) · fallback",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Demo form": {
+      "main": [
+        [
+          {
+            "node": "Start + scoring brief",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Start + scoring brief": {
+      "main": [
+        [
+          {
+            "node": "Scoring + reply agent (free LLM)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Scoring + reply agent (free LLM) · fallback": {
+      "main": [
+        [
+          {
+            "node": "CRM upsert + find free slots",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "CRM upsert + find free slots": {
+      "main": [
+        [
+          {
+            "node": "Booking agent · pick a slot",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Booking agent · pick a slot": {
+      "main": [
+        [
+          {
+            "node": "Book + CRM + alerts",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Book + CRM + alerts": {
+      "main": [
+        [
+          {
+            "node": "Show booking + CRM",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "timezone": "Asia/Dhaka",
+    "saveDataSuccessExecution": "all",
+    "saveManualExecutions": true,
+    "callerPolicy": "workflowsFromSameOwner"
+  },
+  "tags": []
+}
