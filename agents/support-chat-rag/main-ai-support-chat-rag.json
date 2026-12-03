@@ -1,0 +1,285 @@
+{
+  "id": "szDemoSupport003",
+  "name": "DEMO 3 · Omnichannel Support Agent with RAG + human handoff",
+  "nodes": [
+    {
+      "parameters": {
+        "content": "## Omnichannel Support Agent (RAG)\nAnswers ONLY from the approved knowledge base, cites the source, checks orders, and hands over to a human with a ticket + summary when unsure or the customer is upset.\n\n**Public demo:** open the Chat trigger → copy the *Chat URL*.\n\nDemo company: ShopNest BD (fictional e-commerce). Try: delivery charge, return policy, track SN-12345, or ask in Bangla.\n\nProduction: same agent behind WhatsApp, Messenger, Telegram and email, Pinecone vector search over your real documents.",
+        "height": 320,
+        "width": 480,
+        "color": 5
+      },
+      "id": "1418f296-6e47-5d4a-a794-872606336b1f",
+      "name": "Note 0",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -460,
+        -360
+      ]
+    },
+    {
+      "parameters": {
+        "public": true,
+        "mode": "hostedChat",
+        "initialMessages": "Hi! 👋 I'm the ShopNest BD support assistant (AI demo, all data is fake).\n⚠️ Note: this public demo runs on free AI models, so accuracy is limited. With paid, better models the output is much better.\n⚠️ নোট: এই ডেমোতে ফ্রি AI মডেল ব্যবহার করা হয়েছে, তাই নির্ভুলতা সীমিত। পেইড ও উন্নত মডেল ব্যবহার করলে আউটপুট অনেক ভালো হবে।\nAsk me about delivery, payment, returns, refunds, warranty or track an order (try SN-12345). বাংলাতেও প্রশ্ন করতে পারেন।",
+        "options": {
+          "title": "ShopNest BD · AI Support (demo)",
+          "subtitle": "Answers only from the approved knowledge base · hands over to a human when unsure",
+          "inputPlaceholder": "Type your question…",
+          "loadPreviousSession": "memory"
+        }
+      },
+      "id": "79e2b5fc-eed1-5af8-ad3b-3406a99aaf41",
+      "name": "Customer chat (public)",
+      "type": "@n8n/n8n-nodes-langchain.chatTrigger",
+      "typeVersion": 1.3,
+      "position": [
+        0,
+        0
+      ],
+      "webhookId": "b00bc70d-b1ba-5ccd-8a59-8f6bf688c7ca"
+    },
+    {
+      "parameters": {
+        "jsCode": "\nconst sd = $getWorkflowStaticData('global');\nconst _now = new Date(Date.now() + 6 * 3600e3).toISOString();\nconst hour = _now.slice(0, 13), day = _now.slice(0, 10);\nif (!sd.rl || sd.rl.h !== hour) sd.rl = { h: hour, n: 0 };\nif (!sd.rd || sd.rd.d !== day) sd.rd = { d: day, n: 0 };\nsd.rl.n++; sd.rd.n++;\nif (sd.rl.n > 150) throw new Error('This public demo has reached its hourly limit (free AI quota). Please try again later. / ডেমোর ঘণ্টাভিত্তিক সীমা শেষ, একটু পরে চেষ্টা করুন।');\nif (sd.rd.n > 750) throw new Error('This public demo has reached its daily limit (free AI quota). Please try again tomorrow. / আজকের সীমা শেষ, আগামীকাল চেষ্টা করুন।');\nreturn $input.all();"
+      },
+      "id": "73d53c4f-7d74-57b5-8f2c-965040382e41",
+      "name": "Rate limit",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        220,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "promptType": "auto",
+        "needsFallback": true,
+        "options": {
+          "systemMessage": "You are the customer-support agent for ShopNest BD, an online shop in Bangladesh (this is a public demo).\nRules:\n1. For any policy, price, delivery, payment, return, refund, warranty or store question, ALWAYS call search_knowledge_base first and answer ONLY from what it returns. Cite the source id in brackets at the end, e.g. [KB-01].\n2. If the knowledge base returns NO_MATCH, or the customer is angry, asks for a human, or reports a damaged/wrong product, call create_handoff_ticket with a 2-3 line summary, then tell the customer the ticket number and that a human will reply.\n3. For order status, call check_order with the order number.\n4. Never invent prices, policies or order details. Keep replies short (max 80 words), friendly, and always reply in the language of the customer's LATEST message (Bangla script if they wrote Bangla, English if they wrote English).\n5. If asked something unrelated to the shop, politely say you can only help with ShopNest BD orders and policies."
+        }
+      },
+      "id": "8b04d14f-e728-5b00-be94-da2a7c51f1db",
+      "name": "Support agent",
+      "type": "@n8n/n8n-nodes-langchain.agent",
+      "typeVersion": 3,
+      "position": [
+        440,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "model": "openai/gpt-oss-120b",
+        "options": {
+          "temperature": 0.2,
+          "maxTokensToSample": 2048
+        }
+      },
+      "id": "6f6d7abe-0637-576a-a1b3-3d2d6f83e23b",
+      "name": "Groq gpt-oss-120b (free)",
+      "type": "@n8n/n8n-nodes-langchain.lmChatGroq",
+      "typeVersion": 1,
+      "position": [
+        300,
+        240
+      ],
+      "credentials": {
+        "groqApi": {
+          "id": "GROQ_CREDENTIAL_ID",
+          "name": "Groq"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "model": "nvidia/nemotron-3-ultra-550b-a55b:free",
+        "options": {
+          "temperature": 0.2
+        }
+      },
+      "id": "8ac2f3d7-b1fd-5a18-b9ab-b2eeaaca892a",
+      "name": "OpenRouter Nemotron (free fallback)",
+      "type": "@n8n/n8n-nodes-langchain.lmChatOpenRouter",
+      "typeVersion": 1,
+      "position": [
+        300,
+        400
+      ],
+      "credentials": {
+        "openRouterApi": {
+          "id": "OPENROUTER_CREDENTIAL_ID",
+          "name": "OpenRouter"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "sessionIdType": "fromInput",
+        "contextWindowLength": 10
+      },
+      "id": "ff04f475-0006-5502-a6f8-a678b32815de",
+      "name": "Conversation memory",
+      "type": "@n8n/n8n-nodes-langchain.memoryBufferWindow",
+      "typeVersion": 1.3,
+      "position": [
+        460,
+        240
+      ]
+    },
+    {
+      "parameters": {
+        "name": "search_knowledge_base",
+        "description": "Search the approved ShopNest BD knowledge base (delivery, payment, returns, refunds, warranty, tracking, store hours, cancellation, discounts). Input: the customer's question in English keywords.",
+        "language": "javaScript",
+        "jsCode": "const KB = [{\"id\": \"KB-01 Delivery\", \"text\": \"Inside Dhaka delivery takes 1-2 days and costs 70 BDT. Outside Dhaka takes 3-5 days and costs 130 BDT. Orders above 3,000 BDT get free delivery everywhere in Bangladesh. Delivery partner: Pathao and Steadfast.\"}, {\"id\": \"KB-02 Payment\", \"text\": \"We accept Cash on Delivery (COD) all over Bangladesh, bKash, Nagad, and Visa/Mastercard. For COD orders outside Dhaka, the delivery charge must be paid in advance by bKash.\"}, {\"id\": \"KB-03 Returns\", \"text\": \"Products can be returned within 7 days of delivery if unused and in original packaging. Clothing size exchange is free once. Return pickup is arranged by us inside Dhaka; outside Dhaka the customer sends the parcel by courier.\"}, {\"id\": \"KB-04 Refunds\", \"text\": \"Refunds are sent to bKash or Nagad within 3-5 working days after the returned product is checked. Card payments are refunded to the card within 7-10 working days.\"}, {\"id\": \"KB-05 Warranty\", \"text\": \"Electronics (headphones, smartwatches, power banks) have a 1-year brand warranty. Warranty does not cover physical damage or water damage. Bring the product and invoice to our Dhanmondi service point.\"}, {\"id\": \"KB-06 Order tracking\", \"text\": \"Customers get an SMS with a tracking link after dispatch. To track manually, share the order number (format SN-12345) and the agent can check the status.\"}, {\"id\": \"KB-07 Store & hours\", \"text\": \"ShopNest BD pickup point: House 12, Road 5, Dhanmondi, Dhaka. Open Saturday to Thursday, 10 AM to 8 PM. Closed on Fridays. Hotline: 09600-000000 (demo number).\"}, {\"id\": \"KB-08 Cancellation\", \"text\": \"Orders can be cancelled free of charge before dispatch. After dispatch, the order can be refused at the door for COD, but the delivery charge is non-refundable.\"}, {\"id\": \"KB-09 Pricing & discounts\", \"text\": \"Students get 5% off with a valid student ID at the pickup point. Ongoing offer: 10% off on all smartwatches until stock lasts. Coupons cannot be combined.\"}];\n\nconst q = String(typeof query === 'string' ? query : (query && (query.query || query.input)) || JSON.stringify(query || '')).toLowerCase();\nconst words = q.split(/[^a-z0-9ঀ-৿]+/).filter(w => w.length > 2);\nconst syn = { 'ডেলিভারি':'delivery', 'চার্জ':'delivery', 'রিটার্ন':'return', 'ফেরত':'refund', 'রিফান্ড':'refund', 'পেমেন্ট':'payment', 'বিকাশ':'bkash', 'ওয়ারেন্টি':'warranty', 'ক্যানসেল':'cancel', 'অর্ডার':'order', 'দোকান':'store', 'ছাড়':'discount' };\nconst terms = words.concat(words.map(w => syn[w]).filter(Boolean));\nconst scored = KB.map(d => ({ d, s: terms.reduce((a, w) => a + (d.text.toLowerCase().includes(w) || d.id.toLowerCase().includes(w) ? 1 : 0), 0) }))\n  .sort((a, b) => b.s - a.s);\nconst top = scored.filter(x => x.s > 0).slice(0, 3).map(x => '[' + x.d.id + '] ' + x.d.text);\nreturn top.length ? top.join('\\n\\n') : 'NO_MATCH: nothing in the knowledge base matches this question.';\n"
+      },
+      "id": "74cc9381-fc5b-5e40-8c41-68bf73927f5a",
+      "name": "search_knowledge_base",
+      "type": "@n8n/n8n-nodes-langchain.toolCode",
+      "typeVersion": 1.3,
+      "position": [
+        600,
+        240
+      ]
+    },
+    {
+      "parameters": {
+        "name": "check_order",
+        "description": "Look up an order status. Input: the order number, e.g. SN-12345.",
+        "language": "javaScript",
+        "jsCode": "const ORDERS = {\"SN-12345\": \"Dispatched yesterday with Pathao, expected delivery tomorrow (Dhaka).\", \"SN-20001\": \"Processing in warehouse, will dispatch within 24 hours.\", \"SN-30042\": \"Delivered on Monday. Return window open until Sunday.\"};\n\nconst q = String(typeof query === 'string' ? query : (query && (query.order_number || query.query)) || '');\nconst m = q.toUpperCase().match(/SN-?\\d{5}/);\nif (!m) return 'Please ask the customer for an order number like SN-12345.';\nconst id = m[0].includes('-') ? m[0] : m[0].replace('SN', 'SN-');\nreturn ORDERS[id] ? id + ': ' + ORDERS[id] : id + ': order not found in the system.';\n"
+      },
+      "id": "f56c096c-e5fa-5874-9bbf-ef373ace1883",
+      "name": "check_order",
+      "type": "@n8n/n8n-nodes-langchain.toolCode",
+      "typeVersion": 1.3,
+      "position": [
+        740,
+        240
+      ]
+    },
+    {
+      "parameters": {
+        "name": "create_handoff_ticket",
+        "description": "Hand the conversation to a human agent. Input: a short summary of the customer's problem and sentiment.",
+        "language": "javaScript",
+        "jsCode": "\nconst q = String(typeof query === 'string' ? query : JSON.stringify(query || ''));\nconst id = 'TCK-' + (Date.now() % 100000).toString().padStart(5, '0');\nreturn 'Ticket ' + id + ' created and assigned to a human agent (reply within 30 minutes during store hours). Summary saved: ' + q.slice(0, 300);\n"
+      },
+      "id": "59fce146-74f5-5103-8cad-ef196452bf17",
+      "name": "create_handoff_ticket",
+      "type": "@n8n/n8n-nodes-langchain.toolCode",
+      "typeVersion": 1.3,
+      "position": [
+        880,
+        240
+      ]
+    }
+  ],
+  "connections": {
+    "Customer chat (public)": {
+      "main": [
+        [
+          {
+            "node": "Rate limit",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Rate limit": {
+      "main": [
+        [
+          {
+            "node": "Support agent",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Groq gpt-oss-120b (free)": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "Support agent",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "OpenRouter Nemotron (free fallback)": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "Support agent",
+            "type": "ai_languageModel",
+            "index": 1
+          }
+        ]
+      ]
+    },
+    "Conversation memory": {
+      "ai_memory": [
+        [
+          {
+            "node": "Support agent",
+            "type": "ai_memory",
+            "index": 0
+          },
+          {
+            "node": "Customer chat (public)",
+            "type": "ai_memory",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "search_knowledge_base": {
+      "ai_tool": [
+        [
+          {
+            "node": "Support agent",
+            "type": "ai_tool",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "check_order": {
+      "ai_tool": [
+        [
+          {
+            "node": "Support agent",
+            "type": "ai_tool",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "create_handoff_ticket": {
+      "ai_tool": [
+        [
+          {
+            "node": "Support agent",
+            "type": "ai_tool",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "timezone": "Asia/Dhaka",
+    "saveDataSuccessExecution": "all",
+    "saveManualExecutions": true,
+    "callerPolicy": "workflowsFromSameOwner"
+  },
+  "tags": []
+}

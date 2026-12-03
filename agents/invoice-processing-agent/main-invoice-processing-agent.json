@@ -1,0 +1,360 @@
+{
+  "id": "szDemoInvoice005",
+  "name": "DEMO 5 · Document & Invoice Processing Agent (vision + validation)",
+  "nodes": [
+    {
+      "parameters": {
+        "content": "## Document & Invoice Processing Agent\nUpload → free vision model (Nemotron VL) → field extraction → validation rules (math, missing fields, duplicates, approval limit) → approver agent → structured row for Sheets/accounting, or the exceptions queue with the exact reason.\n\n**Public demo:** `/form/demo-invoice-agent`\n\nProduction: documents arrive by email/WhatsApp, rows go to Google Sheets, Tally/QuickBooks or your ERP.",
+        "height": 260,
+        "width": 460,
+        "color": 5
+      },
+      "id": "127ff2d2-a876-500e-a24d-1b6fb09c6f00",
+      "name": "Note 0",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -420,
+        -320
+      ]
+    },
+    {
+      "parameters": {
+        "formTitle": "Invoice & Document AI · live demo",
+        "formDescription": "Upload a photo or screenshot of any invoice, receipt or bill (Bangla or English). The AI reads it, extracts every field, checks the maths and rules, and decides: approve, or send to a human with the reason. No file handy? Leave it empty: the built-in sample invoice has a hidden mistake, see if the AI catches it.\n\nNote: this public demo runs on free AI models, so accuracy is limited. With paid, better models the output is much better.\nনোট: এই ডেমোতে ফ্রি AI মডেল ব্যবহার করা হয়েছে, তাই নির্ভুলতা সীমিত। পেইড ও উন্নত মডেল ব্যবহার করলে আউটপুট অনেক ভালো হবে।",
+        "formFields": {
+          "values": [
+            {
+              "fieldLabel": "Invoice / receipt photo (JPG, PNG or WEBP)",
+              "fieldName": "doc",
+              "fieldType": "file",
+              "requiredField": false,
+              "multipleFiles": false,
+              "acceptFileTypes": ".jpg,.jpeg,.png,.webp"
+            },
+            {
+              "fieldLabel": "Auto-approve limit (BDT)",
+              "fieldName": "limit",
+              "fieldType": "number",
+              "requiredField": false,
+              "placeholder": "50000"
+            }
+          ]
+        },
+        "responseMode": "lastNode",
+        "options": {
+          "path": "demo-invoice-agent",
+          "buttonLabel": "Process document",
+          "appendAttribution": false,
+          "ignoreBots": true
+        }
+      },
+      "id": "5da988d0-2100-5904-8d8d-f3cf63095200",
+      "name": "Demo form",
+      "type": "n8n-nodes-base.formTrigger",
+      "typeVersion": 2.5,
+      "position": [
+        0,
+        0
+      ],
+      "webhookId": "c4dbddfd-dc65-50fe-ba47-52181bf7544a"
+    },
+    {
+      "parameters": {
+        "jsCode": "\nconst esc = s => String(s ?? '').replace(/[&<>\"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','\"':'&quot;'}[c]));\nconst pick = (o, ...keys) => { for (const k of keys) { if (o && o[k] !== undefined && o[k] !== null && o[k] !== '') return o[k]; } return ''; };\nconst clip = (s, n) => String(s ?? '').slice(0, n);\nfunction gtext(r){\n  if (r && r.error) throw new Error('The free AI model is busy right now (' + clip(JSON.stringify(r.error), 160) + '). Please try again in a minute.');\n  const m = (((r || {}).choices || [])[0] || {}).message;\n  if (!m) throw new Error('The free AI model did not answer (' + clip(JSON.stringify(r), 160) + '). Please try again in a minute.');\n  let t = m.content; if (Array.isArray(t)) t = t.map(x => x.text || '').join('');\n  t = String(t || '').replace(/【[^】]*】/g, '').trim();\n  if (!t) throw new Error('The free AI model returned an empty answer. Please try again.');\n  return t;\n}\nfunction gjson(r){\n  const t = gtext(r).replace(/^```(?:json)?\\s*/i, '').replace(/```\\s*$/, '').trim();\n  try { return JSON.parse(t); } catch (e) {\n    const a = t.indexOf('{'), b = t.lastIndexOf('}');\n    if (a >= 0 && b > a) { try { return JSON.parse(t.slice(a, b + 1)); } catch (e2) {} }\n    throw new Error('The free AI model answered in a broken format. Please press back and try again.');\n  }\n}\nfunction gsources(r){\n  const m = ((((r || {}).choices) || [])[0] || {}).message || {}; const out = [];\n  for (const t of (m.executed_tools || [])) {\n    for (const x of String(t.output || '').matchAll(/【\\d+†([^†】]+)†([^】\\s]+)】/g)) {\n      const d = x[2].trim(); const title = x[1].replace(/\\s*L\\d+:\\s*/g, ' ').replace(/\\\\\\|/g, '|').replace(/\\s+/g, ' ').trim();\n      if (/^[a-z0-9.-]+\\.[a-z]{2,}$/i.test(d) && !out.find(o => o.title === title)) out.push({ title, uri: 'https://' + d });\n    }\n  }\n  return out;\n}\nconst arr = x => Array.isArray(x) ? x : (x ? [x] : []);\nconst CARD = 'style=\"background:#f6f7fb;border:1px solid #e3e6ef;border-radius:10px;padding:14px 16px;margin:12px 0;text-align:left\"';\nconst H = (t) => '<h3 style=\"margin:18px 0 6px;font-size:16px;text-align:left\">' + t + '</h3>';\nconst P = (t) => '<p style=\"margin:6px 0;text-align:left;line-height:1.5\">' + t + '</p>';\nconst UL = (a) => '<ul style=\"text-align:left;margin:6px 0 6px 18px;line-height:1.5\">' + arr(a).map(x => '<li>' + esc(typeof x === 'object' ? JSON.stringify(x) : x) + '</li>').join('') + '</ul>';\nconst BADGE = (t, c) => '<span style=\"display:inline-block;padding:3px 10px;border-radius:999px;background:' + c + ';color:#fff;font-size:12px;font-weight:600\">' + esc(t) + '</span>';\nconst TABLE = (rows) => '<table style=\"width:100%;font-size:14px;text-align:left;margin-top:6px\">' + rows.map(r => '<tr><td style=\"color:#666;padding:2px 8px 2px 0;vertical-align:top\">' + esc(r[0]) + '</td><td><b>' + esc(r[1]) + '</b></td></tr>').join('') + '</table>';\nconst GRID = (head, rows) => '<div style=\"overflow-x:auto\"><table style=\"width:100%;border-collapse:collapse;background:#fff;font-size:13px;text-align:left\"><tr style=\"background:#eaecf3\">' + head.map(h => '<th style=\"padding:5px\">' + esc(h) + '</th>').join('') + '</tr>' + rows.map(r => '<tr>' + r.map(c => '<td style=\"padding:5px;border-top:1px solid #e3e6ef;vertical-align:top\">' + c + '</td>').join('') + '</tr>').join('') + '</table></div>';\nconst LANG = l => /bang|বাং/i.test(String(l)) ? 'Bangla written in Bengali script (বাংলা অক্ষরে), never Banglish/Latin letters' : 'English';\nconst BLOG = t => String(t || '').split(/\\n/).map(l => l.trim()).filter(Boolean).map(l => /^#{1,4} /.test(l) ? '<h4 style=\"margin:12px 0 4px;text-align:left\">' + esc(l.replace(/^#+ /, '')) + '</h4>' : P(esc(l))).join('');\nconst nl2br = s => esc(s).replace(/\\n/g, '<br>');\nconst NOTE = '<div style=\"margin:18px 0 6px;padding:10px 12px;border-radius:8px;background:#fff8e1;border:1px solid #f3d27a;font-size:12.5px;text-align:left;line-height:1.5\">⚠️ Note: this public demo runs on free AI models, so accuracy is limited. With paid, better models the output is much better.<br>⚠️ নোট: এই ডেমোতে ফ্রি AI মডেল ব্যবহার করা হয়েছে, তাই নির্ভুলতা সীমিত। পেইড ও উন্নত মডেল ব্যবহার করলে আউটপুট অনেক ভালো হবে।</div>';\nconst FOOT = NOTE + '<p style=\"margin-top:14px;font-size:12px;color:#888;text-align:center\">Demo built with self-hosted n8n + free AI models (Groq gpt-oss / OpenRouter :free) by <a href=\"https://saizul.com/ai-automation-projects/\" target=\"_blank\">Saizul Amin</a>. All data is sample/fake. In production this connects to your real channels, CRM and systems.</p>';\n\nconst sd = $getWorkflowStaticData('global');\nconst _now = new Date(Date.now() + 6 * 3600e3).toISOString();\nconst hour = _now.slice(0, 13), day = _now.slice(0, 10);\nif (!sd.rl || sd.rl.h !== hour) sd.rl = { h: hour, n: 0 };\nif (!sd.rd || sd.rd.d !== day) sd.rd = { d: day, n: 0 };\nsd.rl.n++; sd.rd.n++;\nif (sd.rl.n > 25) throw new Error('This public demo has reached its hourly limit (free AI quota). Please try again later. / ডেমোর ঘণ্টাভিত্তিক সীমা শেষ, একটু পরে চেষ্টা করুন।');\nif (sd.rd.n > 125) throw new Error('This public demo has reached its daily limit (free AI quota). Please try again tomorrow. / আজকের সীমা শেষ, আগামীকাল চেষ্টা করুন।');\n\nconst item = $input.first(); const f = item.json;\nconst binKey = Object.keys(item.binary || {})[0];\nconst instr = 'You are a document-processing agent. Read this invoice/receipt (it may be in Bangla or English, photo or PDF) and extract the data exactly as printed. Numbers as plain numbers without commas. If a field is missing use an empty string or 0. Return JSON: document_type, vendor_name, vendor_tax_id, invoice_number, invoice_date (YYYY-MM-DD if possible), bill_to, currency (ISO code, BDT if Taka/৳), line_items (array of {description, quantity, unit_price, amount}), subtotal, tax_amount, total, payment_terms, extraction_confidence (0-100).';\nlet parts, source;\nif (binKey) {\n  const bin = item.binary[binKey];\n  const buf = await this.helpers.getBinaryDataBuffer(0, binKey);\n  if (buf.length > 15 * 1024 * 1024) throw new Error('Please upload a file under 15 MB.');\n  const mime = String(bin.mimeType || 'image/jpeg');\n  if (!/^image\\/(jpeg|png|webp|gif)$/.test(mime)) throw new Error('Please upload a JPG, PNG or WEBP photo/screenshot of the invoice (PDF and HEIC are not supported by the free vision model).');\n  parts = [{ type: 'text', text: instr }, { type: 'image_url', image_url: { url: 'data:' + mime + ';base64,' + buf.toString('base64') } }];\n  source = bin.fileName || 'uploaded file';\n} else {\n  parts = [{ type: 'text', text: instr + '\\n\\nDocument text:\\n' + \"INVOICE  No: INV-2026-0417   Date: 28 Nov 2026\\nFrom: Dhaka Office Supplies Ltd, Motijheel, Dhaka   VAT Reg: 000123456-0101\\nBill to: Rahman Traders, Mirpur 10, Dhaka\\n1. A4 paper (box of 5 reams)   qty 10   unit 2,450.00   amount 24,500.00\\n2. Printer toner HP 85A        qty 4    unit 3,900.00   amount 15,600.00\\n3. Office chair (mesh)          qty 2    unit 8,750.00   amount 17,500.00\\nSubtotal: 57,600.00\\nVAT 15%: 8,640.00\\nTotal payable: 67,240.00 BDT\\nPayment: bKash Merchant 01700-000000 within 15 days\" }];\n  source = 'built-in sample invoice';\n}\nconst ctx = { source, limit: Number(pick(f, 'limit', 'Auto-approve limit (BDT)')) || 50000 };\nconst prompt = '';\nconst _jp = prompt + \"\\n\\nReturn ONLY one valid JSON object, no markdown, no extra text, with exactly this shape: {\\\"document_type\\\": string, \\\"vendor_name\\\": string, \\\"vendor_tax_id\\\": string, \\\"invoice_number\\\": string, \\\"invoice_date\\\": string, \\\"bill_to\\\": string, \\\"currency\\\": string, \\\"line_items\\\": [{\\\"description\\\": string, \\\"quantity\\\": number, \\\"unit_price\\\": number, \\\"amount\\\": number}, ...], \\\"subtotal\\\": number, \\\"tax_amount\\\": number, \\\"total\\\": number, \\\"payment_terms\\\": string, \\\"extraction_confidence\\\": number}\";\nconst _parts = parts; if (_parts[0] && _parts[0].type === 'text') _parts[0].text += _jp.slice(prompt.length);\nconst gbody = { model: \"nvidia/nemotron-3.5-super-vl:free\", temperature: 0.0, max_tokens: 4000, messages: [{ role: 'user', content: _parts }] };\ngbody.response_format = { type: 'json_object' };\nreturn [{ json: { ctx, gbody } }];"
+      },
+      "id": "5f70e968-410c-5299-afeb-124583826e18",
+      "name": "Start + vision extraction",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        220,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://openrouter.ai/api/v1/chat/completions",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "openRouterApi",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify($json.gbody) }}",
+        "options": {
+          "timeout": 150000
+        }
+      },
+      "id": "c8ecc857-14fa-53d8-bc22-a3583e606a6b",
+      "name": "Vision + OCR extraction (free vision LLM)",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        440,
+        0
+      ],
+      "credentials": {
+        "openRouterApi": {
+          "id": "OPENROUTER_CREDENTIAL_ID",
+          "name": "OpenRouter"
+        }
+      },
+      "retryOnFail": true,
+      "maxTries": 2,
+      "waitBetweenTries": 5000,
+      "onError": "continueErrorOutput"
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://openrouter.ai/api/v1/chat/completions",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "openRouterApi",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify(Object.assign({}, $('Start + vision extraction').item.json.gbody, { model: 'google/gemma-4-31b-it:free', tools: undefined, reasoning_effort: undefined, max_completion_tokens: undefined, max_tokens: 4000 })) }}",
+        "options": {
+          "timeout": 150000
+        }
+      },
+      "id": "0af23f94-b446-579d-8ed3-f68245bfd69e",
+      "name": "Vision + OCR extraction (free vision LLM) · fallback",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        440,
+        200
+      ],
+      "credentials": {
+        "openRouterApi": {
+          "id": "OPENROUTER_CREDENTIAL_ID",
+          "name": "OpenRouter"
+        }
+      },
+      "retryOnFail": true,
+      "maxTries": 2,
+      "waitBetweenTries": 8000
+    },
+    {
+      "parameters": {
+        "jsCode": "\nconst esc = s => String(s ?? '').replace(/[&<>\"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','\"':'&quot;'}[c]));\nconst pick = (o, ...keys) => { for (const k of keys) { if (o && o[k] !== undefined && o[k] !== null && o[k] !== '') return o[k]; } return ''; };\nconst clip = (s, n) => String(s ?? '').slice(0, n);\nfunction gtext(r){\n  if (r && r.error) throw new Error('The free AI model is busy right now (' + clip(JSON.stringify(r.error), 160) + '). Please try again in a minute.');\n  const m = (((r || {}).choices || [])[0] || {}).message;\n  if (!m) throw new Error('The free AI model did not answer (' + clip(JSON.stringify(r), 160) + '). Please try again in a minute.');\n  let t = m.content; if (Array.isArray(t)) t = t.map(x => x.text || '').join('');\n  t = String(t || '').replace(/【[^】]*】/g, '').trim();\n  if (!t) throw new Error('The free AI model returned an empty answer. Please try again.');\n  return t;\n}\nfunction gjson(r){\n  const t = gtext(r).replace(/^```(?:json)?\\s*/i, '').replace(/```\\s*$/, '').trim();\n  try { return JSON.parse(t); } catch (e) {\n    const a = t.indexOf('{'), b = t.lastIndexOf('}');\n    if (a >= 0 && b > a) { try { return JSON.parse(t.slice(a, b + 1)); } catch (e2) {} }\n    throw new Error('The free AI model answered in a broken format. Please press back and try again.');\n  }\n}\nfunction gsources(r){\n  const m = ((((r || {}).choices) || [])[0] || {}).message || {}; const out = [];\n  for (const t of (m.executed_tools || [])) {\n    for (const x of String(t.output || '').matchAll(/【\\d+†([^†】]+)†([^】\\s]+)】/g)) {\n      const d = x[2].trim(); const title = x[1].replace(/\\s*L\\d+:\\s*/g, ' ').replace(/\\\\\\|/g, '|').replace(/\\s+/g, ' ').trim();\n      if (/^[a-z0-9.-]+\\.[a-z]{2,}$/i.test(d) && !out.find(o => o.title === title)) out.push({ title, uri: 'https://' + d });\n    }\n  }\n  return out;\n}\nconst arr = x => Array.isArray(x) ? x : (x ? [x] : []);\nconst CARD = 'style=\"background:#f6f7fb;border:1px solid #e3e6ef;border-radius:10px;padding:14px 16px;margin:12px 0;text-align:left\"';\nconst H = (t) => '<h3 style=\"margin:18px 0 6px;font-size:16px;text-align:left\">' + t + '</h3>';\nconst P = (t) => '<p style=\"margin:6px 0;text-align:left;line-height:1.5\">' + t + '</p>';\nconst UL = (a) => '<ul style=\"text-align:left;margin:6px 0 6px 18px;line-height:1.5\">' + arr(a).map(x => '<li>' + esc(typeof x === 'object' ? JSON.stringify(x) : x) + '</li>').join('') + '</ul>';\nconst BADGE = (t, c) => '<span style=\"display:inline-block;padding:3px 10px;border-radius:999px;background:' + c + ';color:#fff;font-size:12px;font-weight:600\">' + esc(t) + '</span>';\nconst TABLE = (rows) => '<table style=\"width:100%;font-size:14px;text-align:left;margin-top:6px\">' + rows.map(r => '<tr><td style=\"color:#666;padding:2px 8px 2px 0;vertical-align:top\">' + esc(r[0]) + '</td><td><b>' + esc(r[1]) + '</b></td></tr>').join('') + '</table>';\nconst GRID = (head, rows) => '<div style=\"overflow-x:auto\"><table style=\"width:100%;border-collapse:collapse;background:#fff;font-size:13px;text-align:left\"><tr style=\"background:#eaecf3\">' + head.map(h => '<th style=\"padding:5px\">' + esc(h) + '</th>').join('') + '</tr>' + rows.map(r => '<tr>' + r.map(c => '<td style=\"padding:5px;border-top:1px solid #e3e6ef;vertical-align:top\">' + c + '</td>').join('') + '</tr>').join('') + '</table></div>';\nconst LANG = l => /bang|বাং/i.test(String(l)) ? 'Bangla written in Bengali script (বাংলা অক্ষরে), never Banglish/Latin letters' : 'English';\nconst BLOG = t => String(t || '').split(/\\n/).map(l => l.trim()).filter(Boolean).map(l => /^#{1,4} /.test(l) ? '<h4 style=\"margin:12px 0 4px;text-align:left\">' + esc(l.replace(/^#+ /, '')) + '</h4>' : P(esc(l))).join('');\nconst nl2br = s => esc(s).replace(/\\n/g, '<br>');\nconst NOTE = '<div style=\"margin:18px 0 6px;padding:10px 12px;border-radius:8px;background:#fff8e1;border:1px solid #f3d27a;font-size:12.5px;text-align:left;line-height:1.5\">⚠️ Note: this public demo runs on free AI models, so accuracy is limited. With paid, better models the output is much better.<br>⚠️ নোট: এই ডেমোতে ফ্রি AI মডেল ব্যবহার করা হয়েছে, তাই নির্ভুলতা সীমিত। পেইড ও উন্নত মডেল ব্যবহার করলে আউটপুট অনেক ভালো হবে।</div>';\nconst FOOT = NOTE + '<p style=\"margin-top:14px;font-size:12px;color:#888;text-align:center\">Demo built with self-hosted n8n + free AI models (Groq gpt-oss / OpenRouter :free) by <a href=\"https://saizul.com/ai-automation-projects/\" target=\"_blank\">Saizul Amin</a>. All data is sample/fake. In production this connects to your real channels, CRM and systems.</p>';\n\nconst ctx = $('Start + vision extraction').first().json.ctx;\nconst d = gjson($input.first().json); ctx.d = d;\nconst n = x => Number(x) || 0; const near = (a, b) => Math.abs(a - b) <= Math.max(1, Math.abs(b) * 0.01);\nconst checks = [];\nconst add = (name, ok, detail) => checks.push({ name, ok, detail });\nadd('Required fields present', !!(d.vendor_name && d.invoice_number && n(d.total) > 0), ['vendor_name','invoice_number','total'].filter(k => !d[k] || (k==='total' && !n(d.total))).map(k => 'missing ' + k).join(', ') || 'vendor, number and total found');\nconst items = d.line_items || [];\nconst badLines = items.filter(i => n(i.quantity) && n(i.unit_price) && !near(n(i.quantity) * n(i.unit_price), n(i.amount)));\nadd('Line maths (qty × price = amount)', badLines.length === 0, badLines.length ? badLines.map(i => i.description).join(', ') + ' do not add up' : items.length + ' line(s) correct');\nconst sumLines = items.reduce((a, i) => a + n(i.amount), 0);\nif (items.length && n(d.subtotal)) add('Lines add up to subtotal', near(sumLines, n(d.subtotal)), 'lines ' + sumLines.toFixed(2) + ' vs subtotal ' + n(d.subtotal).toFixed(2));\nconst base = n(d.subtotal) || sumLines;\nif (base) add('Subtotal + tax = total', near(base + n(d.tax_amount), n(d.total)), base.toFixed(2) + ' + ' + n(d.tax_amount).toFixed(2) + ' vs ' + n(d.total).toFixed(2));\nconst sd = $getWorkflowStaticData('global'); sd.seen = sd.seen || [];\nconst key = (d.vendor_name + '|' + d.invoice_number).toLowerCase();\nconst dup = !!d.invoice_number && sd.seen.includes(key);\nadd('Not a duplicate', !dup, dup ? 'this vendor + invoice number was already processed' : 'first time seen');\nsd.seen.push(key); if (sd.seen.length > 500) sd.seen = sd.seen.slice(-500);\nadd('Within auto-approve limit', n(d.total) <= ctx.limit, n(d.total).toFixed(2) + ' ' + (d.currency || '') + ' vs limit ' + ctx.limit);\nadd('Extraction confidence ≥ 70', n(d.extraction_confidence) >= 70, 'confidence ' + n(d.extraction_confidence));\nctx.checks = checks;\nconst prompt = `You are the approver agent in an accounts-payable workflow. Based on the extracted invoice and the rule checks, decide. Approve only if every check passed. Extracted: ${JSON.stringify(d)}\nChecks: ${JSON.stringify(checks)}\nReturn JSON: decision (APPROVED or EXCEPTION), reason (one sentence a finance person understands), next_step (what happens next, one sentence), gl_category (suggested expense category, e.g. Office supplies, IT equipment, Utilities, Travel).`;\nconst _jp = prompt + \"\\n\\nReturn ONLY one valid JSON object, no markdown, no extra text, with exactly this shape: {\\\"decision\\\": string, \\\"reason\\\": string, \\\"next_step\\\": string, \\\"gl_category\\\": string}\";\nconst gbody = { model: \"openai/gpt-oss-120b\", temperature: 0.1, reasoning_effort: 'low', max_completion_tokens: 3500, messages: [{ role: 'user', content: _jp }] };\ngbody.response_format = { type: 'json_object' };\nreturn [{ json: { ctx, gbody } }];"
+      },
+      "id": "6cade749-646c-5bdf-9fb4-0f907af166e0",
+      "name": "Validation rules",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        660,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.groq.com/openai/v1/chat/completions",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "groqApi",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify($json.gbody) }}",
+        "options": {
+          "timeout": 150000
+        }
+      },
+      "id": "22442aeb-b8d8-56c1-9ea5-86d7981768be",
+      "name": "Approver agent (free LLM)",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        880,
+        0
+      ],
+      "credentials": {
+        "groqApi": {
+          "id": "GROQ_CREDENTIAL_ID",
+          "name": "Groq"
+        }
+      },
+      "retryOnFail": true,
+      "maxTries": 2,
+      "waitBetweenTries": 5000,
+      "onError": "continueErrorOutput"
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://openrouter.ai/api/v1/chat/completions",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "openRouterApi",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify(Object.assign({}, $('Validation rules').item.json.gbody, { model: 'nvidia/nemotron-3-ultra-550b-a55b:free', tools: undefined, reasoning_effort: undefined, max_completion_tokens: undefined, max_tokens: 4000 })) }}",
+        "options": {
+          "timeout": 150000
+        }
+      },
+      "id": "c3c9469e-5e08-582f-85da-14d9440f7f6f",
+      "name": "Approver agent (free LLM) · fallback",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        880,
+        200
+      ],
+      "credentials": {
+        "openRouterApi": {
+          "id": "OPENROUTER_CREDENTIAL_ID",
+          "name": "OpenRouter"
+        }
+      },
+      "retryOnFail": true,
+      "maxTries": 2,
+      "waitBetweenTries": 8000
+    },
+    {
+      "parameters": {
+        "jsCode": "\nconst esc = s => String(s ?? '').replace(/[&<>\"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','\"':'&quot;'}[c]));\nconst pick = (o, ...keys) => { for (const k of keys) { if (o && o[k] !== undefined && o[k] !== null && o[k] !== '') return o[k]; } return ''; };\nconst clip = (s, n) => String(s ?? '').slice(0, n);\nfunction gtext(r){\n  if (r && r.error) throw new Error('The free AI model is busy right now (' + clip(JSON.stringify(r.error), 160) + '). Please try again in a minute.');\n  const m = (((r || {}).choices || [])[0] || {}).message;\n  if (!m) throw new Error('The free AI model did not answer (' + clip(JSON.stringify(r), 160) + '). Please try again in a minute.');\n  let t = m.content; if (Array.isArray(t)) t = t.map(x => x.text || '').join('');\n  t = String(t || '').replace(/【[^】]*】/g, '').trim();\n  if (!t) throw new Error('The free AI model returned an empty answer. Please try again.');\n  return t;\n}\nfunction gjson(r){\n  const t = gtext(r).replace(/^```(?:json)?\\s*/i, '').replace(/```\\s*$/, '').trim();\n  try { return JSON.parse(t); } catch (e) {\n    const a = t.indexOf('{'), b = t.lastIndexOf('}');\n    if (a >= 0 && b > a) { try { return JSON.parse(t.slice(a, b + 1)); } catch (e2) {} }\n    throw new Error('The free AI model answered in a broken format. Please press back and try again.');\n  }\n}\nfunction gsources(r){\n  const m = ((((r || {}).choices) || [])[0] || {}).message || {}; const out = [];\n  for (const t of (m.executed_tools || [])) {\n    for (const x of String(t.output || '').matchAll(/【\\d+†([^†】]+)†([^】\\s]+)】/g)) {\n      const d = x[2].trim(); const title = x[1].replace(/\\s*L\\d+:\\s*/g, ' ').replace(/\\\\\\|/g, '|').replace(/\\s+/g, ' ').trim();\n      if (/^[a-z0-9.-]+\\.[a-z]{2,}$/i.test(d) && !out.find(o => o.title === title)) out.push({ title, uri: 'https://' + d });\n    }\n  }\n  return out;\n}\nconst arr = x => Array.isArray(x) ? x : (x ? [x] : []);\nconst CARD = 'style=\"background:#f6f7fb;border:1px solid #e3e6ef;border-radius:10px;padding:14px 16px;margin:12px 0;text-align:left\"';\nconst H = (t) => '<h3 style=\"margin:18px 0 6px;font-size:16px;text-align:left\">' + t + '</h3>';\nconst P = (t) => '<p style=\"margin:6px 0;text-align:left;line-height:1.5\">' + t + '</p>';\nconst UL = (a) => '<ul style=\"text-align:left;margin:6px 0 6px 18px;line-height:1.5\">' + arr(a).map(x => '<li>' + esc(typeof x === 'object' ? JSON.stringify(x) : x) + '</li>').join('') + '</ul>';\nconst BADGE = (t, c) => '<span style=\"display:inline-block;padding:3px 10px;border-radius:999px;background:' + c + ';color:#fff;font-size:12px;font-weight:600\">' + esc(t) + '</span>';\nconst TABLE = (rows) => '<table style=\"width:100%;font-size:14px;text-align:left;margin-top:6px\">' + rows.map(r => '<tr><td style=\"color:#666;padding:2px 8px 2px 0;vertical-align:top\">' + esc(r[0]) + '</td><td><b>' + esc(r[1]) + '</b></td></tr>').join('') + '</table>';\nconst GRID = (head, rows) => '<div style=\"overflow-x:auto\"><table style=\"width:100%;border-collapse:collapse;background:#fff;font-size:13px;text-align:left\"><tr style=\"background:#eaecf3\">' + head.map(h => '<th style=\"padding:5px\">' + esc(h) + '</th>').join('') + '</tr>' + rows.map(r => '<tr>' + r.map(c => '<td style=\"padding:5px;border-top:1px solid #e3e6ef;vertical-align:top\">' + c + '</td>').join('') + '</tr>').join('') + '</table></div>';\nconst LANG = l => /bang|বাং/i.test(String(l)) ? 'Bangla written in Bengali script (বাংলা অক্ষরে), never Banglish/Latin letters' : 'English';\nconst BLOG = t => String(t || '').split(/\\n/).map(l => l.trim()).filter(Boolean).map(l => /^#{1,4} /.test(l) ? '<h4 style=\"margin:12px 0 4px;text-align:left\">' + esc(l.replace(/^#+ /, '')) + '</h4>' : P(esc(l))).join('');\nconst nl2br = s => esc(s).replace(/\\n/g, '<br>');\nconst NOTE = '<div style=\"margin:18px 0 6px;padding:10px 12px;border-radius:8px;background:#fff8e1;border:1px solid #f3d27a;font-size:12.5px;text-align:left;line-height:1.5\">⚠️ Note: this public demo runs on free AI models, so accuracy is limited. With paid, better models the output is much better.<br>⚠️ নোট: এই ডেমোতে ফ্রি AI মডেল ব্যবহার করা হয়েছে, তাই নির্ভুলতা সীমিত। পেইড ও উন্নত মডেল ব্যবহার করলে আউটপুট অনেক ভালো হবে।</div>';\nconst FOOT = NOTE + '<p style=\"margin-top:14px;font-size:12px;color:#888;text-align:center\">Demo built with self-hosted n8n + free AI models (Groq gpt-oss / OpenRouter :free) by <a href=\"https://saizul.com/ai-automation-projects/\" target=\"_blank\">Saizul Amin</a>. All data is sample/fake. In production this connects to your real channels, CRM and systems.</p>';\n\nconst ctx = $('Validation rules').first().json.ctx;\nconst a = gjson($input.first().json); const d = ctx.d;\nconst ok = String(a.decision).toUpperCase().startsWith('APPROV');\nconst money = x => (Number(x) || 0).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });\nconst html = '<div style=\"text-align:center\">' + BADGE(ok ? 'APPROVED → posted to accounts sheet' : 'EXCEPTION → sent to human queue', ok ? '#1e8449' : '#c0392b') + '</div>' +\n  '<div ' + CARD + '><b>Decision:</b> ' + esc(a.reason) + '<br><b>Next:</b> ' + esc(a.next_step) + '<br><b>Expense category:</b> ' + esc(a.gl_category) + '<br><small>Source: ' + esc(ctx.source) + '</small></div>' +\n  '<div ' + CARD + '><b>📄 Extracted fields</b><table style=\"width:100%;font-size:14px;text-align:left;margin-top:6px\">' +\n  [['Type', d.document_type], ['Vendor', d.vendor_name], ['Vendor tax ID', d.vendor_tax_id], ['Invoice #', d.invoice_number], ['Date', d.invoice_date], ['Bill to', d.bill_to], ['Subtotal', money(d.subtotal) + ' ' + d.currency], ['Tax', money(d.tax_amount)], ['Total', money(d.total) + ' ' + d.currency], ['Terms', d.payment_terms], ['AI confidence', d.extraction_confidence + '%']]\n    .map(r => '<tr><td style=\"color:#666;padding:2px 8px 2px 0\">' + r[0] + '</td><td><b>' + esc(r[1]) + '</b></td></tr>').join('') + '</table>' +\n  '<table style=\"width:100%;font-size:13px;text-align:left;margin-top:10px;border-collapse:collapse\"><tr style=\"background:#eaecf3\"><th style=\"padding:4px\">Item</th><th>Qty</th><th>Unit</th><th>Amount</th></tr>' +\n  (d.line_items || []).map(i => '<tr><td style=\"padding:3px 4px;border-top:1px solid #e3e6ef\">' + esc(i.description) + '</td><td>' + esc(i.quantity) + '</td><td>' + money(i.unit_price) + '</td><td>' + money(i.amount) + '</td></tr>').join('') + '</table></div>' +\n  '<div ' + CARD + '><b>✅ Validation rules</b>' + ctx.checks.map(c => P((c.ok ? '✅ ' : '❌ ') + '<b>' + esc(c.name) + '</b> — ' + esc(c.detail))).join('') + '</div>' + FOOT;\nreturn [{ json: { html } }];\n"
+      },
+      "id": "4b4d2f63-6c28-5c92-987a-544485c6f25a",
+      "name": "Build result page",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1100,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "completion",
+        "respondWith": "showText",
+        "responseText": "={{ $json.html }}",
+        "options": {
+          "formTitle": "Document processed"
+        }
+      },
+      "id": "efe23f06-d5cf-527e-a16c-1c8186effe73",
+      "name": "Show processing result",
+      "type": "n8n-nodes-base.form",
+      "typeVersion": 2.5,
+      "position": [
+        1320,
+        0
+      ],
+      "webhookId": "efe23f06-d5cf-527e-a16c-1c8186effe73"
+    }
+  ],
+  "connections": {
+    "Vision + OCR extraction (free vision LLM)": {
+      "main": [
+        [
+          {
+            "node": "Validation rules",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Vision + OCR extraction (free vision LLM) · fallback",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Approver agent (free LLM)": {
+      "main": [
+        [
+          {
+            "node": "Build result page",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Approver agent (free LLM) · fallback",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Demo form": {
+      "main": [
+        [
+          {
+            "node": "Start + vision extraction",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Start + vision extraction": {
+      "main": [
+        [
+          {
+            "node": "Vision + OCR extraction (free vision LLM)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Vision + OCR extraction (free vision LLM) · fallback": {
+      "main": [
+        [
+          {
+            "node": "Validation rules",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Validation rules": {
+      "main": [
+        [
+          {
+            "node": "Approver agent (free LLM)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Approver agent (free LLM) · fallback": {
+      "main": [
+        [
+          {
+            "node": "Build result page",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build result page": {
+      "main": [
+        [
+          {
+            "node": "Show processing result",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "timezone": "Asia/Dhaka",
+    "saveDataSuccessExecution": "all",
+    "saveManualExecutions": true,
+    "callerPolicy": "workflowsFromSameOwner"
+  },
+  "tags": []
+}
